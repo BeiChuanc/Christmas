@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#040711">
+  <title>极光下的圣诞树 · Merry Christmas</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="card" aria-label="极光下的圣诞树">
+    <canvas id="landscape" aria-hidden="true"></canvas>
+    <canvas id="aurora" aria-hidden="true"></canvas>
+    <pre class="source-glimpse" aria-hidden="true">// draw a winter night
+<b>const</b> tree = makeTree();
+<b>const</b> sky = paintAurora();
+
+<b>function</b> frame(t) {
+  const light = t * 0.001;
+  drawStars(sky, light);
+  drawMountainRidge();
+
+  tree.rotate(light);
+  for (const bough of tree) {
+    drawFrost(bough);
+    drawOrnaments(bough);
+  }
+
+  traceRibbon(light);
+  drawSnow(light);
+}
+
+requestAnimationFrame(frame);</pre>
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <h1 id="greeting" class="greeting">Merry Christmas</h1>
+    <audio id="soundtrack" preload="none" loop></audio>
+    <div class="controls" role="group" aria-label="动画和音乐控制">
+      <button type="button" id="music" class="music-button"><span class="music-note" aria-hidden="true">♪</span><span id="music-label">播放音乐</span></button>
+      <span class="status" id="music-status" role="status"></span>
+      <button type="button" id="play" aria-label="暂停动画" title="暂停动画"><span class="icon pause-icon" aria-hidden="true"></span></button>
+      <button type="button" id="fullscreen" aria-label="全屏" title="全屏" aria-pressed="false"><span class="icon fullscreen-icon" aria-hidden="true"></span></button>
+    </div>
+    <nav class="studio-tools" id="studio-tools" aria-label="圣诞树互动">
+      <button type="button" data-open="photos" aria-haspopup="dialog" aria-controls="studio"><span class="studio-icon photo" aria-hidden="true"></span>拍立得</button>
+      <button type="button" data-open="letter" aria-haspopup="dialog" aria-controls="studio"><span class="studio-icon mail" aria-hidden="true"></span>信笺</button>
+      <button type="button" data-open="gift" aria-haspopup="dialog" aria-controls="studio"><span class="studio-icon gift" aria-hidden="true"></span>礼盒</button>
+      <button type="button" data-open="light" aria-haspopup="dialog" aria-controls="studio"><span class="studio-icon light" aria-hidden="true"></span>光影</button>
+      <button type="button" id="clean"><span class="studio-icon clean" aria-hidden="true"></span>纯净</button>
+    </nav>
+    <button type="button" id="exit-clean" hidden>退出纯净</button>
+    <div class="scene-toast" id="scene-toast" role="status"></div>
+    <dialog class="studio" id="studio" aria-labelledby="studio-title">
+      <header class="studio-header">
+        <span class="panel-symbol" aria-hidden="true"><span id="panel-icon" class="studio-icon"></span></span>
+        <h2 id="studio-title" class="studio-title" tabindex="-1"></h2>
+        <button type="button" id="studio-close" aria-label="关闭面板">×</button>
+      </header>
+      <div class="studio-body" id="studio-body">
+        <section data-panel="photos" hidden>
+          <div class="photo-layout">
+            <div class="photo-stage">
+              <div id="photo-empty" class="photo-empty-art" aria-hidden="true"></div>
+              <canvas id="photo-preview" width="420" height="502" aria-label="拍立得预览" hidden></canvas>
+              <p id="photo-state" class="panel-note"></p>
+            </div>
+            <div class="photo-fields">
+              <div class="studio-actions photo-toolbar">
+                <label class="upload-button">导入照片<input id="photo-files" type="file" accept="image/*" multiple></label>
+                <span id="photo-count" class="panel-note">0 / 6</span>
+              </div>
+              <p id="photo-preview-copy" class="panel-note">导入照片后会自动挂到树上。</p>
+              <div class="photo-picks" id="photo-picks" aria-label="选择照片"></div>
+              <div id="photo-editor" hidden>
+                <label>照片题字<input id="photo-caption" maxlength="44" placeholder="这一刻的名字" disabled></label>
+                <label>胶片色调<select id="photo-filter" disabled><option value="natural">原色</option><option value="warm">暖调</option><option value="silver">银盐黑白</option></select></label>
+                <div class="studio-actions">
+                  <button type="button" id="photo-save" class="primary" disabled>导出 PNG</button>
+                  <button type="button" id="photo-hang" disabled></button>
+                  <button type="button" id="photo-remove" disabled>移除</button>
+                </div>
+              </div>
+              <p class="studio-status" id="photo-status" role="status"></p>
+            </div>
+          </div>
+        </section>
+        <section data-panel="letter" hidden>
+          <button type="button" id="letter-unseal" class="letter-seal"><span class="wax-seal" aria-hidden="true">✦</span><small>揭开火漆</small></button>
+          <div class="letter-open" id="letter-open" tabindex="-1" hidden>
+            <div class="letter-attachment">
+              <div class="letter-monogram" aria-hidden="true"><span>✦</span></div>
+              <canvas id="letter-photo" width="280" height="335" aria-label="信笺附照片" hidden></canvas>
+              <label for="letter-image">随信照片<select id="letter-image"><option value="">不附照片</option></select></label>
+            </div>
+            <div id="letter-fields">
+              <label>收信人<input id="letter-to" maxlength="30" placeholder="亲爱的你"></label>
+              <label>祝福<textarea id="letter-message" rows="4" maxlength="180" placeholder="写下这个冬天想说的话"></textarea></label>
+              <label>署名<input id="letter-from" maxlength="30" placeholder="寄信人"></label>
+            </div>
+          </div>
+          <div class="studio-actions" id="letter-actions" hidden>
+            <button type="button" id="letter-seal" aria-label="合上信笺">合上</button>
+            <button type="button" id="letter-save" class="primary">导出信笺 PNG</button>
+          </div>
+          <p class="studio-status" id="letter-status" role="status"></p>
+        </section>
+        <section data-panel="gift" hidden>
+          <div class="gift-hero" id="gift-hero" aria-hidden="true"><canvas id="gift-preview" width="180" height="170"></canvas></div>
+          <div class="gift-quote"><p id="gift-message"></p></div>
+          <form id="wish-form">
+            <label>写下你的心愿<input id="wish" maxlength="40" placeholder="愿这个冬天有好事发生" autocomplete="off"></label>
+            <div class="studio-actions">
+              <button class="primary" type="submit">放飞天灯</button>
+              <button type="button" id="gift-next">打开下一份礼盒</button>
+            </div>
+          </form>
+        </section>
+        <section data-panel="light" hidden>
+          <div class="light-layout">
+            <div>
+              <h3 class="light-label">流光配色</h3>
+              <div class="theme-picks" id="theme-picks" aria-label="流光配色"></div>
+            </div>
+            <div>
+              <h3 class="light-label">效果调节</h3>
+              <div class="light-sliders">
+                <label>星辉<input type="range" id="light-glow" data-setting="glow" min=".55" max="1.5" step=".05" value="1"><output for="light-glow"></output></label>
+                <label>极光<input type="range" id="light-aurora" data-setting="aurora" min="0" max="1.5" step=".05" value="1"><output for="light-aurora"></output></label>
+                <label>雪量<input type="range" id="light-snow" data-setting="snow" min="0" max="1" step=".05" value="1"><output for="light-snow"></output></label>
+                <label>旋转速度<input type="range" id="light-tempo" data-setting="tempo" min="0" max="1.6" step=".05" value="1"><output for="light-tempo"></output></label>
+              </div>
+            </div>
+          </div>
+          <div class="studio-actions light-actions">
+            <button type="button" id="fireworks" class="primary">点亮烟花</button>
+            <button type="button" id="replay">重播开场</button>
+            <button type="button" id="light-reset">恢复默认</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
+    <noscript><p style="position:absolute;top:38%;text-align:center;width:100%">启用 JavaScript 后即可看到圣诞树动画。</p></noscript>
+  </main>
+  <script src="christmas-tree.js"></script>
+</body>
+</html>

@@ -1,0 +1,2234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#040711">
+  <title>极光下的圣诞树 · Merry Christmas</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #040711; }
+    body { color: #cee4fe; font-family: system-ui, sans-serif; }
+    main {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      position: absolute; inset: 0 0 auto; height: 100%; height: 100dvh;
+      height: var(--visible-height, 100dvh);
+      padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+      overflow: hidden; isolation: isolate;
+      -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+    }
+    canvas { position: absolute; display: block; pointer-events: none; }
+    #landscape, #scene { inset: 0; width: 100%; height: 100%; }
+    #aurora { left: -3%; width: 106%; mix-blend-mode: screen; animation: drift 14s ease-in-out infinite alternate; }
+    @keyframes drift {
+      from { transform: translate3d(-1.25%, -2%, 0); opacity: .81; }
+      to { transform: translate3d(1.25%, 2%, 0); opacity: 1; }
+    }
+    .paused #aurora { animation-play-state: paused; }
+    #scene { pointer-events: auto; cursor: grab; touch-action: none; }
+    #scene.has-decoration { cursor: pointer; }
+    #scene.dragging { cursor: grabbing; }
+    .greeting {
+      position: absolute; left: var(--tree-center, 50%); top: var(--greeting-y, 85%);
+      width: max-content; white-space: nowrap;
+      transform: translate(-50%, -45%) scale(var(--greeting-scale, 1)) skewX(-10deg);
+      margin: 0; opacity: 0; user-select: none; pointer-events: none;
+      color: #edf7ff; font: 400 var(--greeting-size, 54px)/.96 Gabriola, 'Snell Roundhand',
+        'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+      letter-spacing: .018em; text-shadow: 0 0 13px #93c5ff8c, 0 3px 9px #061122;
+    }
+    .source-glimpse {
+      position: absolute; top: 17%; left: clamp(24px, 5vw, 84px); margin: 0; pointer-events: none;
+      font: 9px/1.75 'Cascadia Code', Consolas, monospace; letter-spacing: .04em;
+      color: #99bce5; opacity: .20; mask-image: linear-gradient(transparent, black 12% 81%, transparent);
+    }
+    .source-glimpse b { font-weight: 400; color: #a1eacb; }
+    .controls {
+      position: absolute; z-index: 2; display: flex; gap: 7px;
+      right: calc(18px + var(--safe-right)); bottom: calc(18px + var(--safe-bottom));
+    }
+    .compact-controls .controls {
+      left: calc(12px + var(--safe-left)); right: calc(12px + var(--safe-right));
+      bottom: calc(14px + var(--safe-bottom)); justify-content: center;
+    }
+    .compact-controls button { min-width: 44px; height: 44px; }
+    @media (max-width: 300px) {
+      .compact-controls .music-button { padding-inline: 10px; }
+    }
+    button {
+      border: 1px solid #b5d8ff33; background: #091426b8; color: #dcecff; border-radius: 50%;
+      width: 42px; height: 42px; padding: 0; display: grid; place-items: center; cursor: pointer;
+      transition: background .18s ease, border-color .18s ease;
+    }
+    button:hover { background: #20364f; border-color: #b5d8ff77; }
+    button:focus-visible { outline: 2px solid #bfdfff; outline-offset: 4px; }
+    button[hidden] { display: none; }
+    .music-button {
+      display: flex; justify-content: center; align-items: center; gap: 6px; width: auto;
+      padding: 0 13px; border-radius: 24px; font: 500 13px/1 system-ui, sans-serif;
+      white-space: nowrap;
+    }
+    .music-button.playing { border-color: #b5d8ff77; background: #172d47e6; }
+    .music-note { font-size: 18px; }
+    .status {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap;
+    }
+    .icon { position: relative; width: 16px; height: 16px; display: block; }
+    .pause-icon::before, .pause-icon::after {
+      content: ''; position: absolute; top: 2px; height: 12px; width: 2px;
+      background: currentColor; border-radius: 2px;
+    }
+    .pause-icon::before { left: 4px; }
+    .pause-icon::after { right: 4px; }
+    .paused .pause-icon::before {
+      left: 5px; width: 0; height: 0; background: none; border-radius: 0;
+      border-block: 6px solid transparent; border-left: 9px solid currentColor;
+    }
+    .paused .pause-icon::after { display: none; }
+    .fullscreen-icon {
+      background: linear-gradient(currentColor, currentColor) top left / 5px 1.5px,
+        linear-gradient(currentColor, currentColor) top left / 1.5px 5px,
+        linear-gradient(currentColor, currentColor) top right / 5px 1.5px,
+        linear-gradient(currentColor, currentColor) top right / 1.5px 5px,
+        linear-gradient(currentColor, currentColor) bottom left / 5px 1.5px,
+        linear-gradient(currentColor, currentColor) bottom left / 1.5px 5px,
+        linear-gradient(currentColor, currentColor) bottom right / 5px 1.5px,
+        linear-gradient(currentColor, currentColor) bottom right / 1.5px 5px;
+      background-repeat: no-repeat; width: 14px; height: 14px;
+    }
+    #fullscreen[aria-pressed="true"] .fullscreen-icon { transform: rotate(45deg) scale(.83); }
+    @media (max-width: 800px), (max-height: 420px) {
+      .source-glimpse { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+    .studio-tools, #exit-clean {
+      position: absolute; z-index: 3;
+      top: calc(20px + var(--safe-top)); right: calc(22px + var(--safe-right));
+    }
+    .studio-tools {
+      display: flex; gap: 2px; padding: 4px;
+      border: 1px solid #c5b3ed4a; border-radius: 30px;
+      background: linear-gradient(115deg, #211931ed, #0c1020ed 77%);
+      box-shadow: 0 9px 30px #02050e55, inset 0 1px #f5dcff14;
+    }
+    .studio-tools button, #exit-clean {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      width: auto; min-height: 43px; padding: 0 13px; border-radius: 23px;
+      border-color: transparent; background: transparent; color: #e6dffd;
+      white-space: nowrap; font: 500 13px/1 'Inter', system-ui, sans-serif;
+    }
+    .studio-tools button:hover, .studio-tools button[aria-expanded="true"], #exit-clean:hover {
+      border-color: #dbbdff52; background: #bb9cef20; color: #fcf4ff;
+    }
+    #exit-clean { min-height: 44px; border-color: #d7f0ed40; background: #101b23e8; }
+    .studio-tools[hidden], #exit-clean[hidden], .studio [hidden] { display: none !important; }
+    .clean .controls, .clean .source-glimpse { display: none; }
+    .studio-icon {
+      display: block; flex: 0 0 24px; width: 24px; height: 24px;
+      background: url('data:image/webp;base64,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') no-repeat;
+      background-size: 500% 100%;
+    }
+    .studio-icon.photo { background-position: 0 0; }
+    .studio-icon.mail { background-position: 25% 0; }
+    .studio-icon.gift { background-position: 50% 0; }
+    .studio-icon.light { background-position: 75% 0; }
+    .studio-icon.clean { background-position: 100% 0; }
+    .scene-toast {
+      position: absolute; z-index: 2; inset: max(calc(72px + var(--safe-top)), 12%) auto auto 50%;
+      transform: translateX(-50%); max-width: min(86%, 450px); width: max-content;
+      padding: 9px 16px; border: 1px solid #d3dcb83d; border-radius: 40px; color: #f3e5bf;
+      background: #152022ec; text-align: center; overflow-wrap: anywhere; pointer-events: none; font-size: 13px;
+    }
+    .scene-toast:empty { visibility: hidden; }
+    .studio {
+      --studio-ink: #f1effa; --studio-muted: #b1acc5; --studio-accent: #ddcbff;
+      --studio-halo: #8b71c42b; --studio-line: #b7add028;
+      --studio-serif: Georgia, 'Songti SC', SimSun, serif;
+      width: min(808px, calc(100% - 38px - var(--safe-left) - var(--safe-right)));
+      max-width: none;
+      max-height: min(calc(var(--visible-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom)), 740px);
+      margin: auto; padding: 0; overflow: hidden;
+      color: var(--studio-ink); color-scheme: dark;
+      background: radial-gradient(ellipse at 5% 0, var(--studio-halo), transparent 65%), #121320;
+      border: 1px solid #b9a9e853; border-radius: 22px;
+      box-shadow: 0 27px 94px #02040dcc, inset 0 1px #f0e5ff16;
+    }
+    .studio[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    .studio[data-active="gift"] { max-width: 478px; --studio-accent: #f7d9a7; --studio-halo: #a5695430; }
+    .studio[data-active="light"] { --studio-accent: var(--active-light, #ddcbff); }
+    .studio[data-active="letter"] { --studio-accent: #f3dbb0; --studio-halo: #9e78552b; }
+    .studio.letter-sealed { max-width: 514px; }
+    .studio::backdrop { background: #03050c9e; }
+    .studio-header {
+      display: flex; align-items: center; gap: 13px; padding: 17px 25px;
+      border-bottom: 1px solid var(--studio-line);
+    }
+    .studio-header .panel-symbol {
+      flex: 0 0 37px; width: 37px; height: 37px; display: grid; place-items: center;
+      border-radius: 50%; border: 1px solid var(--studio-line); background: var(--studio-halo);
+    }
+    .studio-title {
+      margin: 0 auto 0 0; color: var(--studio-ink); font: 600 clamp(21px, 4.4vw, 29px)/1.2 var(--studio-serif);
+      letter-spacing: .065em;
+    }
+    .studio-title:focus { outline: none; }
+    .studio #studio-close {
+      flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; border-color: var(--studio-line);
+      background: #fff0; color: var(--studio-muted); font: 300 25px/1 system-ui, sans-serif;
+    }
+    .studio #studio-close:hover { background: #ffffff10; color: var(--studio-ink); }
+    .studio-body {
+      min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 24px;
+      scrollbar-width: thin; scrollbar-color: #635777 transparent;
+    }
+    .studio p { margin: 0; }
+    .studio button:where(:not(#studio-close)), .studio .upload-button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      min-height: 44px; width: auto; height: auto; padding: 8px 14px; border-radius: 8px;
+      border: 1px solid var(--studio-line); background: #d5c4ff0a; color: var(--studio-ink);
+      font: 500 13px/1.3 system-ui, sans-serif; text-align: center; cursor: pointer;
+    }
+    .studio button.primary, .studio .upload-button {
+      border-color: var(--studio-accent); background: var(--studio-accent); color: #211832;
+      box-shadow: inset 0 1px #ffffff76;
+    }
+    .studio :is(button, .upload-button):not(:disabled):hover { border-color: var(--studio-accent); }
+    .studio button:disabled, .studio .upload-button:has(input:disabled) { opacity: .56; cursor: default; }
+    .studio :where(input:not([type="range"]):not([type="file"]), textarea, select) {
+      display: block; width: 100%; min-height: 44px; border: 1px solid var(--studio-line); border-radius: 8px;
+      padding: 9px 11px; color: var(--studio-ink); background: #0d0e1ab8; font: 400 16px/1.4 system-ui, sans-serif;
+    }
+    .studio :is(input, textarea)::placeholder { color: #aaa4bc; }
+    .studio :is(input, textarea, select, button):focus-visible, .upload-button:focus-within {
+      outline: 2px solid var(--studio-accent); outline-offset: 2px;
+    }
+    .studio label { display: block; min-width: 0; font-size: 13px; }
+    .studio label > :is(input, textarea, select) { margin-top: 6px; }
+    .studio label.upload-button { display: inline-flex; position: relative; }
+    .upload-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0 !important; cursor: inherit; }
+    .studio-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .studio .panel-note { color: var(--studio-muted); font-size: 13px; line-height: 1.55; }
+    .studio-status { color: var(--studio-accent); font-size: 13px; }
+    .studio-status:not(:empty) { margin-top: 9px; }
+    .photo-layout { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: 24px; }
+    .photo-stage {
+      position: relative; isolation: isolate; display: grid; grid-template-rows: 1fr auto; gap: 14px;
+      place-items: center; min-height: 324px; padding: 21px 16px 13px; overflow: hidden;
+      border: 1px solid var(--studio-line); border-radius: 14px;
+      background: radial-gradient(ellipse at 54% 37%, #51457390, transparent 69%), linear-gradient(155deg, #18172c, #0d101b);
+    }
+    .photo-stage::before, .gift-hero::before {
+      content: ''; position: absolute; z-index: -1; inset: 12px; border-radius: inherit; pointer-events: none;
+      background: radial-gradient(circle at 9% 27%, #dcc7ff9e 0 1px, transparent 2px),
+        radial-gradient(circle at 83% 23%, #f8dcaca0 0 1.5px, transparent 2px),
+        radial-gradient(circle at 90% 67%, #c1a9f198 0 1px, transparent 2px),
+        radial-gradient(circle at 18% 75%, #f8dcac8a 0 1px, transparent 2px);
+    }
+    .photo-stage::after {
+      content: ''; position: absolute; z-index: -1; top: 63%; left: 11%; width: 78%; height: 21%;
+      border: 1px solid #d7bbf13d; border-radius: 50%; transform: rotate(-17deg);
+    }
+    .photo-stage canvas, .photo-empty-art { grid-area: 1 / 1; transform: rotate(-4deg); }
+    .photo-stage canvas {
+      position: static; width: min(100%, 196px); height: auto; border-radius: 4px;
+      box-shadow: 0 14px 24px #05050eb0; background: #f0e1d0;
+    }
+    .photo-stage #photo-state { grid-area: 2 / 1; min-height: 22px; text-align: center; }
+    #photo-state[data-hung="true"]::before, .photo-picks [data-hung="true"]::after {
+      content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+      background: #f5dba8; box-shadow: 0 0 8px #f5dba879;
+    }
+    #photo-state[data-hung="true"]::before { margin-right: 7px; vertical-align: 2px; }
+    .photo-empty-art {
+      position: relative; width: min(66%, 144px); aspect-ratio: 5 / 6;
+      border: 7px solid #eadbc9; border-bottom-width: 22px; border-radius: 3px;
+      box-shadow: 5px 14px 23px #080812b8, 11px -5px #957eb75e;
+      background: radial-gradient(circle at 69% 27%, #fff5d4 0 2px, transparent 3px),
+        linear-gradient(145deg, #151c3e 8%, #466078 48%, #ba9bb4 83%);
+    }
+    .photo-empty-art::before, .photo-empty-art::after { content: ''; position: absolute; inset: 0; }
+    .photo-empty-art::before { background: #414562; clip-path: polygon(0 79%, 23% 60%, 45% 72%, 67% 52%, 100% 76%, 100% 100%, 0 100%); }
+    .photo-empty-art::after { background: #23283e; clip-path: polygon(0 93%, 34% 73%, 54% 86%, 73% 78%, 100% 87%, 100% 100%, 0 100%); }
+    .photo-fields { display: grid; gap: 12px; align-content: start; }
+    .photo-fields:has(#photo-editor[hidden]) { align-content: center; }
+    .photo-fields .photo-picks:empty { display: none; }
+    .photo-toolbar { justify-content: space-between; }
+    #photo-editor { display: grid; gap: 11px; }
+    #photo-editor .studio-actions { padding-top: 3px; }
+    #photo-preview-copy { max-width: 29ch; }
+    .photo-picks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+    .studio .photo-picks button { position: relative; width: 100%; padding: 4px; border-radius: 7px; background: #0b0d196b; }
+    .studio .photo-picks button[aria-pressed="true"] { border-color: var(--studio-accent); background: #bba3ff25; }
+    .photo-picks [data-hung="true"]::after { position: absolute; top: 5px; right: 5px; border: 1px solid #352d37; }
+    .photo-picks img { display: block; width: 100%; max-width: 44px; aspect-ratio: 1; object-fit: cover; border-radius: 3px; }
+    .studio #photo-remove, .studio #letter-seal, .studio #gift-next { color: var(--studio-muted); border-color: transparent; background: transparent; }
+    .studio :is(#photo-remove, #letter-seal, #gift-next):hover { color: var(--studio-ink); background: #c8baff10; }
+    .studio .letter-seal {
+      position: relative; isolation: isolate; display: grid; justify-items: center; align-content: center; gap: 15px;
+      width: min(100%, 382px); min-height: 209px; margin: 6px auto; padding: 22px;
+      border: 1px solid #fae6bf; border-radius: 7px; overflow: hidden;
+      background: linear-gradient(150deg, #f4e6cc, #d6b890); color: #543529;
+      box-shadow: 0 15px 26px #05060d79;
+    }
+    .letter-seal::before, .letter-seal::after { content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none; }
+    .letter-seal::before { background: #bb956747; clip-path: polygon(0 28%, 50% 78%, 100% 28%, 100% 100%, 0 100%); }
+    .letter-seal::after { background: linear-gradient(#fff8e3, #e9cfab); clip-path: polygon(0 0, 100% 0, 100% 10%, 50% 65%, 0 10%); }
+    .letter-seal small { color: #694638; font: 600 13px/1.35 system-ui, sans-serif; }
+    .wax-seal {
+      display: grid; place-items: center; width: 66px; height: 62px; border-radius: 44% 51% 47% 48%;
+      color: #ffe0b7; border: 4px double #d38a83; font: 29px/1 Georgia, serif;
+      background: radial-gradient(circle at 34% 23%, #bf7279, #843c52 69%, #5a293d);
+      box-shadow: 0 6px 12px #8f46517d, inset 0 0 0 3px #67344860;
+    }
+    .letter-open {
+      display: grid; grid-template-columns: minmax(0, .72fr) minmax(0, 1.28fr); gap: 21px; padding: 18px;
+      color: #4d362b; border-radius: 10px; border: 1px solid #fbebcf;
+      background: radial-gradient(ellipse at 15% 14%, #fff1da, transparent 66%), linear-gradient(125deg, #efdfc4, #e9d4b8);
+      box-shadow: 0 13px 28px #0807105e;
+    }
+    .letter-attachment { display: grid; align-content: start; gap: 12px; }
+    .letter-monogram {
+      display: grid; place-items: center; min-height: 159px; border: 1px solid #966d5354; border-radius: 5px;
+      background: repeating-linear-gradient(135deg, #a2856820 0 1px, transparent 1px 12px), #fff1d695;
+      color: #8b584a;
+    }
+    .letter-monogram span {
+      display: grid; place-items: center; width: 67px; aspect-ratio: 1; border: 4px double #a16a56;
+      border-radius: 50%; font: 29px/1 Georgia, serif; transform: rotate(-13deg);
+      box-shadow: 0 0 0 5px #caa58045;
+    }
+    .letter-attachment:has(canvas:not([hidden])) .letter-monogram { display: none; }
+    .letter-open canvas {
+      position: static; width: min(100%, 131px); height: auto; margin: 2px auto; border-radius: 3px;
+      transform: rotate(-4deg); box-shadow: 3px 7px 14px #6e513958;
+    }
+    .studio .letter-open :is(input, textarea, select) { background: #fff8e9; color: #422d23; border-color: #6f50365e; color-scheme: light; }
+    .studio .letter-open :is(input, textarea)::placeholder { color: #785f4d; }
+    .studio .letter-open :is(input, textarea, select):focus-visible { outline-color: #876543; }
+    .studio .letter-open textarea {
+      min-height: 100px; resize: vertical; line-height: 24px;
+      background: repeating-linear-gradient(to bottom, transparent 0 23px, #ad8a643a 23px 24px) content-box, #fff8e9;
+    }
+    #letter-fields { display: grid; gap: 11px; }
+    #letter-actions { margin-top: 14px; justify-content: end; }
+    .gift-hero {
+      position: relative; isolation: isolate; display: grid; place-items: center; min-height: 146px; margin-bottom: 4px;
+      background: radial-gradient(ellipse at 50% 58%, var(--gift-halo, #935f6a63), transparent 68%);
+    }
+    .gift-hero::after {
+      content: ''; position: absolute; z-index: -1; width: min(85%, 276px); height: 63px; top: 52%;
+      border: 1px solid #efca8b46; border-radius: 50%; transform: rotate(-9deg);
+      box-shadow: 0 0 15px #efca8b1c;
+    }
+    .gift-hero canvas {
+      position: static; width: 145px; height: auto; transform: rotate(-7deg);
+      filter: drop-shadow(0 10px 12px #08050caa);
+    }
+    #gift-message { text-align: center; color: #f9e6c7; font: 500 clamp(16px, 4vw, 19px)/1.55 var(--studio-serif); }
+    .gift-quote { border-bottom: 1px solid var(--studio-line); padding: 6px 4px 18px; }
+    #wish-form { margin-top: 15px; display: grid; gap: 12px; }
+    #wish-form .studio-actions { justify-content: space-between; }
+    .light-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); align-items: start; gap: 22px; }
+    .light-label { color: var(--studio-ink); font-size: 14px; font-weight: 600; margin: 0 0 10px; }
+    .theme-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+    .studio .theme-picks button {
+      position: relative; display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr);
+      padding: 4px 4px 7px; font-size: 12px; background: #0c0e19;
+    }
+    .studio .theme-picks button[aria-pressed="true"] { border-color: var(--swatch); background: #c3a7ff1c; }
+    .theme-swatch { position: static; width: 100%; height: auto; aspect-ratio: 1.85; border-radius: 5px; object-fit: cover; }
+    .theme-picks button[aria-pressed="true"]::after {
+      content: '✓'; position: absolute; top: 7px; right: 7px; display: grid; place-items: center;
+      width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); color: #161325; font-size: 10px; font-weight: 800;
+    }
+    .light-sliders { display: grid; gap: 4px; padding: 6px 11px; border-radius: 9px; background: #0c0e1a7a; border: 1px solid var(--studio-line); }
+    .light-sliders label { display: grid; align-items: center; gap: 7px; grid-template-columns: 54px minmax(0, 1fr) 39px; min-height: 40px; }
+    .light-sliders input { appearance: none; width: 100%; height: 30px; margin: 0 !important; background: transparent; cursor: pointer; }
+    .light-sliders input::-webkit-slider-runnable-track {
+      height: 5px; border-radius: 6px; background: linear-gradient(to right, var(--studio-accent) var(--fill, 0%), #40364e var(--fill, 0%));
+    }
+    .light-sliders input::-webkit-slider-thumb {
+      appearance: none; width: 15px; height: 15px; margin-top: -5px; border: 2px solid #f2eaff;
+      border-radius: 50%; background: #a184d0; box-shadow: 0 0 7px #ddcbff78;
+    }
+    .light-sliders input::-moz-range-track { height: 5px; border-radius: 6px; background: #40364e; }
+    .light-sliders input::-moz-range-progress { height: 5px; border-radius: 6px; background: var(--studio-accent); }
+    .light-sliders input::-moz-range-thumb { width: 11px; height: 11px; border: 2px solid #f2eaff; border-radius: 50%; background: #a184d0; }
+    .light-sliders output { color: var(--studio-accent); text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .light-actions { margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--studio-line); }
+    @media (max-width: 630px) {
+      .studio-tools {
+        left: calc(10px + var(--safe-left)); right: calc(10px + var(--safe-right));
+        top: calc(9px + var(--safe-top)); width: max-content; max-width: calc(100% - 20px - var(--safe-left) - var(--safe-right));
+        margin-inline: auto; gap: 1px; padding: 3px; border-radius: 28px;
+      }
+      .studio-tools button { min-height: 44px; gap: 4px; padding: 0 clamp(4px, 1.4vw, 9px); font-size: 12px; }
+      .studio-tools .studio-icon { flex-basis: 22px; width: 22px; height: 22px; }
+      #exit-clean { top: calc(10px + var(--safe-top)); right: calc(11px + var(--safe-right)); }
+      .studio { width: calc(100% - 20px - var(--safe-left) - var(--safe-right)); border-radius: 16px; }
+      .studio-header { padding: 8px 13px; gap: 9px; }
+      .studio-header .panel-symbol { flex-basis: 33px; width: 33px; height: 33px; }
+      .studio-body { padding: 13px; }
+      .photo-layout { grid-template-columns: 1fr; gap: 13px; }
+      .photo-stage { min-height: 156px; gap: 7px; padding: 13px 12px 6px; }
+      .photo-stage canvas { width: min(58%, 118px); }
+      .photo-empty-art { width: 80px; border-width: 5px; border-bottom-width: 14px; }
+      .letter-open { grid-template-columns: 1fr; gap: 11px; padding: 11px; }
+      .letter-attachment:has(canvas:not([hidden])) { grid-template-columns: 70px minmax(0, 1fr); align-items: end; }
+      .letter-monogram { display: none; }
+      .letter-open canvas { width: min(100%, 67px); margin-left: 0; }
+      .studio .letter-open textarea { min-height: 76px; }
+      .gift-hero { min-height: 120px; }
+      .gift-hero canvas { width: 118px; }
+      .light-layout { grid-template-columns: 1fr; gap: 13px; }
+      .light-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 13px; padding-top: 11px; }
+      .studio .light-actions button { padding-inline: 5px; }
+      .light-sliders { gap: 2px; }
+    }
+    @media (max-width: 345px) {
+      .studio-tools button { flex-direction: column; gap: 2px; min-width: 43px; padding-inline: 4px; }
+      .studio-tools .studio-icon { flex-basis: 20px; width: 20px; height: 20px; }
+      .studio #photo-editor .studio-actions button { padding-inline: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main id="card" aria-label="极光下的圣诞树">
+    <canvas id="landscape" aria-hidden="true"></canvas>
+    <canvas id="aurora" aria-hidden="true"></canvas>
+    <pre class="source-glimpse" aria-hidden="true">// draw a winter night
+<b>const</b> tree = makeTree();
+<b>const</b> sky = paintAurora();
+
+<b>function</b> frame(t) {
+  const light = t * 0.001;
+  drawStars(sky, light);
+  drawMountainRidge();
+
+  tree.rotate(light);
+  for (const bough of tree) {
+    drawFrost(bough);
+    drawOrnaments(bough);
+  }
+
+  traceRibbon(light);
+  drawSnow(light);
+}
+
+requestAnimationFrame(frame);</pre>
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <h1 id="greeting" class="greeting">Merry Christmas</h1>
+    <audio id="soundtrack" preload="none" loop></audio>
+    <div class="controls" role="group" aria-label="动画和音乐控制">
+      <button type="button" id="music" class="music-button"><span class="music-note" aria-hidden="true">♪</span><span id="music-label">播放音乐</span></button>
+      <span class="status" id="music-status" role="status"></span>
+      <button type="button" id="play" aria-label="暂停动画" title="暂停动画"><span class="icon pause-icon" aria-hidden="true"></span></button>
+      <button type="button" id="fullscreen" aria-label="全屏" title="全屏" aria-pressed="false"><span class="icon fullscreen-icon" aria-hidden="true"></span></button>
+    </div>
+    <nav class="studio-tools" id="studio-tools" aria-label="圣诞树互动">
+      <button type="button" data-open="photos" aria-haspopup="dialog" aria-controls="studio"><span class="studio-icon photo" aria-hidden="true"></span>拍立得</button>
+      <button type="button" data-open="letter" aria-haspopup="dialog" aria-controls="studio"><span class="studio-icon mail" aria-hidden="true"></span>信笺</button>
+      <button type="button" data-open="gift" aria-haspopup="dialog" aria-controls="studio"><span class="studio-icon gift" aria-hidden="true"></span>礼盒</button>
+      <button type="button" data-open="light" aria-haspopup="dialog" aria-controls="studio"><span class="studio-icon light" aria-hidden="true"></span>光影</button>
+      <button type="button" id="clean"><span class="studio-icon clean" aria-hidden="true"></span>纯净</button>
+    </nav>
+    <button type="button" id="exit-clean" hidden>退出纯净</button>
+    <div class="scene-toast" id="scene-toast" role="status"></div>
+    <dialog class="studio" id="studio" aria-labelledby="studio-title">
+      <header class="studio-header">
+        <span class="panel-symbol" aria-hidden="true"><span id="panel-icon" class="studio-icon"></span></span>
+        <h2 id="studio-title" class="studio-title" tabindex="-1"></h2>
+        <button type="button" id="studio-close" aria-label="关闭面板">×</button>
+      </header>
+      <div class="studio-body" id="studio-body">
+        <section data-panel="photos" hidden>
+          <div class="photo-layout">
+            <div class="photo-stage">
+              <div id="photo-empty" class="photo-empty-art" aria-hidden="true"></div>
+              <canvas id="photo-preview" width="420" height="502" aria-label="拍立得预览" hidden></canvas>
+              <p id="photo-state" class="panel-note"></p>
+            </div>
+            <div class="photo-fields">
+              <div class="studio-actions photo-toolbar">
+                <label class="upload-button">导入照片<input id="photo-files" type="file" accept="image/*" multiple></label>
+                <span id="photo-count" class="panel-note">0 / 6</span>
+              </div>
+              <p id="photo-preview-copy" class="panel-note">导入照片后会自动挂到树上。</p>
+              <div class="photo-picks" id="photo-picks" aria-label="选择照片"></div>
+              <div id="photo-editor" hidden>
+                <label>照片题字<input id="photo-caption" maxlength="44" placeholder="这一刻的名字" disabled></label>
+                <label>胶片色调<select id="photo-filter" disabled><option value="natural">原色</option><option value="warm">暖调</option><option value="silver">银盐黑白</option></select></label>
+                <div class="studio-actions">
+                  <button type="button" id="photo-save" class="primary" disabled>导出 PNG</button>
+                  <button type="button" id="photo-hang" disabled></button>
+                  <button type="button" id="photo-remove" disabled>移除</button>
+                </div>
+              </div>
+              <p class="studio-status" id="photo-status" role="status"></p>
+            </div>
+          </div>
+        </section>
+        <section data-panel="letter" hidden>
+          <button type="button" id="letter-unseal" class="letter-seal"><span class="wax-seal" aria-hidden="true">✦</span><small>揭开火漆</small></button>
+          <div class="letter-open" id="letter-open" tabindex="-1" hidden>
+            <div class="letter-attachment">
+              <div class="letter-monogram" aria-hidden="true"><span>✦</span></div>
+              <canvas id="letter-photo" width="280" height="335" aria-label="信笺附照片" hidden></canvas>
+              <label for="letter-image">随信照片<select id="letter-image"><option value="">不附照片</option></select></label>
+            </div>
+            <div id="letter-fields">
+              <label>收信人<input id="letter-to" maxlength="30" placeholder="亲爱的你"></label>
+              <label>祝福<textarea id="letter-message" rows="4" maxlength="180" placeholder="写下这个冬天想说的话"></textarea></label>
+              <label>署名<input id="letter-from" maxlength="30" placeholder="寄信人"></label>
+            </div>
+          </div>
+          <div class="studio-actions" id="letter-actions" hidden>
+            <button type="button" id="letter-seal" aria-label="合上信笺">合上</button>
+            <button type="button" id="letter-save" class="primary">导出信笺 PNG</button>
+          </div>
+          <p class="studio-status" id="letter-status" role="status"></p>
+        </section>
+        <section data-panel="gift" hidden>
+          <div class="gift-hero" id="gift-hero" aria-hidden="true"><canvas id="gift-preview" width="180" height="170"></canvas></div>
+          <div class="gift-quote"><p id="gift-message"></p></div>
+          <form id="wish-form">
+            <label>写下你的心愿<input id="wish" maxlength="40" placeholder="愿这个冬天有好事发生" autocomplete="off"></label>
+            <div class="studio-actions">
+              <button class="primary" type="submit">放飞天灯</button>
+              <button type="button" id="gift-next">打开下一份礼盒</button>
+            </div>
+          </form>
+        </section>
+        <section data-panel="light" hidden>
+          <div class="light-layout">
+            <div>
+              <h3 class="light-label">流光配色</h3>
+              <div class="theme-picks" id="theme-picks" aria-label="流光配色"></div>
+            </div>
+            <div>
+              <h3 class="light-label">效果调节</h3>
+              <div class="light-sliders">
+                <label>星辉<input type="range" id="light-glow" data-setting="glow" min=".55" max="1.5" step=".05" value="1"><output for="light-glow"></output></label>
+                <label>极光<input type="range" id="light-aurora" data-setting="aurora" min="0" max="1.5" step=".05" value="1"><output for="light-aurora"></output></label>
+                <label>雪量<input type="range" id="light-snow" data-setting="snow" min="0" max="1" step=".05" value="1"><output for="light-snow"></output></label>
+                <label>旋转速度<input type="range" id="light-tempo" data-setting="tempo" min="0" max="1.6" step=".05" value="1"><output for="light-tempo"></output></label>
+              </div>
+            </div>
+          </div>
+          <div class="studio-actions light-actions">
+            <button type="button" id="fireworks" class="primary">点亮烟花</button>
+            <button type="button" id="replay">重播开场</button>
+            <button type="button" id="light-reset">恢复默认</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
+    <noscript><p style="position:absolute;top:38%;text-align:center;width:100%">启用 JavaScript 后即可看到圣诞树动画。</p></noscript>
+  </main>
+  <script>
+  (() => {
+    'use strict';
+    const TAU = Math.PI * 2;
+    const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
+    const mix = (a, b, t) => a + (b - a) * t;
+    function seeded(seed) {
+      return () => {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+    }
+    const card = document.getElementById('card');
+    const greeting = document.getElementById('greeting');
+    const viewport = window.visualViewport;
+    const backdrop = document.getElementById('landscape');
+    const aurora = document.getElementById('aurora');
+    const scene = document.getElementById('scene');
+    const ctx = scene.getContext('2d');
+    const landscape = backdrop.getContext('2d', { alpha: false });
+    const play = document.getElementById('play');
+    const fullscreen = document.getElementById('fullscreen');
+    const music = document.getElementById('music');
+    const musicLabel = document.getElementById('music-label');
+    const musicStatus = document.getElementById('music-status');
+    const soundtrack = document.getElementById('soundtrack');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    if (!ctx || !landscape) return;
+
+    function sprite(w, h, paint) {
+      const layer = document.createElement('canvas');
+      layer.width = w;
+      layer.height = h;
+      paint(layer.getContext('2d'), w, h);
+      return layer;
+    }
+
+    // 一次生成极光纹理。不同颜色的曲线叠成半透明光幕，动画只移动外层画布。
+    function makeAurora() {
+      return sprite(680, 160, (c, w, h) => {
+        const image = c.createImageData(w, h);
+        const bands = [
+          { y: .31, a: .105, f: 8.4, p: -1.8, s: .07, o: .56, rgb: [46, 204, 169], at: .15, spread: .19 },
+          { y: .43, a: .123, f: 10.0, p: -.9, s: .086, o: .49, rgb: [110, 75, 228], at: .38, spread: .26 },
+          { y: .39, a: .120, f: 11.8, p: -1.05, s: .118, o: .56, rgb: [199, 83, 168], at: .84, spread: .17 },
+          { y: .58, a: .170, f: 9.9, p: .25, s: .123, o: .78, rgb: [45, 221, 180], at: .83, spread: .16 },
+          { y: .69, a: .115, f: 8.0, p: 2.1, s: .100, o: .48, rgb: [34, 127, 231], at: .93, spread: .23 },
+          { y: .23, a: .148, f: 7.0, p: -.7, s: .140, o: .24, rgb: [80, 133, 223], at: .47, spread: .39 }
+        ];
+        for (let ix = 0; ix < w; ix++) {
+          const x = ix / (w - 1);
+          const columns = bands.map(band => {
+            const wave = x * band.f + band.p;
+            const curve = band.y + Math.sin(wave) * band.a + Math.sin(2.1 * wave + .6) * .037;
+            const folds = .73 + .13 * Math.sin(x * 105 + 5 * Math.sin(x * 17 + band.p))
+              + .075 * Math.sin(x * 301 + band.p * 9) + .04 * Math.cos(x * 580);
+            const envelope = Math.exp(-1.34 * ((x - band.at) / band.spread) ** 2);
+            return { band, curve, opacity: band.o * envelope * folds };
+          });
+          for (let iy = 0; iy < h; iy++) {
+            const y = iy / (h - 1);
+            let r = 0, g = 0, b = 0, alpha = 0;
+            const edge = Math.min(1, y * 9) * Math.min(1, (1 - y) * 7);
+            for (const { band, curve, opacity } of columns) {
+              const d = (y - curve) / band.s;
+              const glow = .68 * Math.exp(-d * d * (d > 0 ? 7.8 : .60))
+                + .2 * Math.exp(-d * d * (d > 0 ? 1.48 : .17));
+              const weight = glow * opacity * edge;
+              alpha += weight;
+              r += band.rgb[0] * weight;
+              g += band.rgb[1] * weight;
+              b += band.rgb[2] * weight;
+            }
+            if (alpha < .002) continue;
+            const i = (iy * w + ix) * 4;
+            image.data[i] = r / alpha;
+            image.data[i + 1] = g / alpha;
+            image.data[i + 2] = b / alpha;
+            image.data[i + 3] = 255 * (1 - Math.exp(-alpha * 1.55));
+          }
+        }
+        c.putImageData(image, 0, 0);
+      });
+    }
+    const auroraTexture = makeAurora();
+    aurora.width = auroraTexture.width;
+    aurora.height = auroraTexture.height;
+    aurora.getContext('2d').drawImage(auroraTexture, 0, 0);
+
+    const skyRandom = seeded(871);
+    const skyStars = Array.from({ length: 355 }, () => ({
+      x: skyRandom(), y: skyRandom(), size: .34 + 1.28 * skyRandom() ** 4,
+      brightness: .09 + .54 * skyRandom() ** 2, tint: skyRandom()
+    }));
+
+    function drawRidge(c, w, horizon, unit, seed, front) {
+      const random = seeded(seed);
+      const peaks = [];
+      const count = Math.ceil(w / (front ? 70 : 52)) + 2;
+      const step = w / (count - 2);
+      for (let i = 0; i < count; i++) {
+        const x = (i - .5) * step + (random() - .5) * step * .49;
+        const distance = Math.min(1, Math.abs(x - w / 2) / (w * .34)) ** .9;
+        const y = horizon - (4 + random() * (front ? 27 : 42)) * unit * (.22 + distance * .78);
+        peaks.push([x, y]);
+      }
+      c.beginPath();
+      c.moveTo(-step, horizon + 7 * unit);
+      for (const [x, y] of peaks) c.lineTo(x, y);
+      c.lineTo(w + step, horizon + 7 * unit);
+      c.closePath();
+      c.fillStyle = front ? '#12293b' : '#192f43';
+      c.fill();
+      for (let i = 1; i < peaks.length - 1; i++) {
+        const [x, y] = peaks[i];
+        const [lx, ly] = peaks[i - 1];
+        if (y > Math.min(ly, peaks[i + 1][1]) + 2 * unit) continue;
+        const shadow = random();
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(mix(lx, x, .47), mix(ly, y, .53));
+        c.lineTo(mix(lx, x, .5), horizon + 9 * unit);
+        c.lineTo(x + (shadow - .56) * step * .55, horizon + 9 * unit);
+        c.closePath();
+        c.fillStyle = front ? `rgba(45,82,107,${.30 + shadow * .23})` : `rgba(75,111,142,${.11 + shadow * .21})`;
+        c.fill();
+      }
+    }
+
+    function wash(c, x, y, rx, ry, middle, edge) {
+      c.save();
+      c.translate(x, y);
+      c.scale(rx, ry);
+      const gradient = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gradient.addColorStop(0, middle);
+      gradient.addColorStop(.42, edge);
+      gradient.addColorStop(1, 'transparent');
+      c.fillStyle = gradient;
+      c.fillRect(-1, -1, 2, 2);
+      c.restore();
+    }
+
+    let width, height, unit, center, starY, baseY, ratio;
+    let greetingSpace, ringStretch = 1;
+    function paintLandscape() {
+      const c = landscape;
+      const horizon = starY + 310 * unit;
+      const sky = c.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, '#030611');
+      sky.addColorStop(.39, '#050a18');
+      sky.addColorStop(clamp(horizon / height, .4, .83), '#11243a');
+      sky.addColorStop(1, '#040914');
+      c.fillStyle = sky;
+      c.fillRect(0, 0, width, height);
+      wash(c, center, horizon - 18 * unit, width * .58, 140 * unit, '#294e713f', '#1e3e5d2b');
+      for (const star of skyStars) {
+        const y = horizon * star.y;
+        c.globalAlpha = star.brightness;
+        c.fillStyle = star.tint < .35 ? '#a0c8ff' : '#deedff';
+        c.fillRect(star.x * width, y, star.size, star.size);
+      }
+      c.globalAlpha = 1;
+      drawRidge(c, width, horizon, unit, 42, false);
+      drawRidge(c, width, horizon + 9 * unit, unit, 325, true);
+
+      const ice = c.createLinearGradient(0, horizon + 8 * unit, 0, height);
+      ice.addColorStop(0, '#102638');
+      ice.addColorStop(.2, '#0b1b2c');
+      ice.addColorStop(.58, '#0a1526');
+      ice.addColorStop(1, '#040710');
+      c.fillStyle = ice;
+      c.fillRect(0, horizon + 8 * unit, width, height - horizon);
+      c.save();
+      c.globalCompositeOperation = 'screen';
+      c.globalAlpha = .32;
+      c.translate(0, horizon + 14 * unit);
+      c.scale(1, -1);
+      c.drawImage(auroraTexture, -width * .04, -(height - horizon) * 1.05, width * 1.08, (height - horizon) * .96);
+      c.restore();
+      wash(c, center, baseY + 12 * unit, width * .47, 76 * unit, '#649dd430', '#21466b28');
+      wash(c, center, baseY - 1 * unit, 172 * unit, 38 * unit, '#aacef330', '#579bc62c');
+
+      const random = seeded(153);
+      for (let i = 0; i < 470; i++) {
+        const depth = random() ** 1.85;
+        const x = random() * width;
+        const y = horizon + 12 * unit + depth * (height - horizon);
+        const length = .6 + random() * (7 + 60 * depth ** 2) * unit;
+        c.fillStyle = `rgba(113,169,212,${(1 - depth * .7) * random() * .063})`;
+        c.fillRect(x, y, length, .45 + random() * depth);
+      }
+      const vignette = c.createRadialGradient(center, height * .46, Math.min(width, height) * .22,
+        center, height * .46, Math.max(width, height) * .7);
+      vignette.addColorStop(0, 'transparent');
+      vignette.addColorStop(1, '#02040cda');
+      c.fillStyle = vignette;
+      c.fillRect(0, 0, width, height);
+    }
+
+    // 每层松枝的角度和长度各不相同，霜点随所附着的松枝一起旋转。
+    const layers = [[60, 22], [110, 51], [157, 75], [204, 100], [252, 123], [301, 145], [350, 170], [389, 193]];
+    const frostColors = ['#203e60', '#365a7d', '#537b9b', '#759fc2', '#a6ccef', '#c9e4ff', '#edf8ff'];
+    const frost = frostColors.map(() => []);
+    const crystals = [];
+    const ornaments = [];
+    const random = seeded(4871);
+    function addFrost(x, y, z, brightness) {
+      const grade = clamp(Math.floor(brightness * frost.length), 0, frost.length - 1);
+      const point = { x, y, z, size: .65 + random() ** 2.7 * 1.45 };
+      frost[grade].push(point);
+      if (grade > 3 && random() < .034) crystals.push({ ...point, phase: random() * TAU });
+    }
+    for (let i = 0; i < 1350; i++) {
+      const y = 28 + random() ** .8 * 391;
+      const radius = .49 * (y - 12) * random() ** .57;
+      const angle = random() * TAU;
+      addFrost(Math.cos(angle) * radius, y, Math.sin(angle) * radius, .04 + random() ** 1.8 * .58);
+    }
+    for (const [index, [y, radius]] of layers.entries()) {
+      const branches = 11 + index * 3;
+      for (let j = 0; j < branches; j++) {
+        const angle = TAU * (j + .8 * random()) / branches + index * 1.27;
+        const dx = Math.cos(angle);
+        const dz = Math.sin(angle);
+        const tip = radius * (.77 + random() * .28);
+        const level = y + (random() - .5) * (index < 2 ? 16 : 24);
+        const pitch = 15 + random() * (index < 2 ? 14 : 23);
+        const spread = 4 + radius * (.047 + .065 * random());
+        const flecks = 36 + index * 2;
+        for (let k = 0; k < flecks; k++) {
+          const along = .16 + random() * .84;
+          const side = (random() + random() - 1) * spread * (1.24 - along * .57);
+          const rise = (random() + random() - 1) * (18 - along * 9);
+          const r = tip * along;
+          const heightOnBranch = level + pitch * (along - .56) + rise;
+          const brightness = .12 + random() ** 1.43 * .68 + .10 * along - .09 * Math.max(0, rise) / 14;
+          addFrost(dx * r - dz * side, heightOnBranch, dz * r + dx * side, brightness);
+        }
+        if (index > 0 && (j + index) % (index < 3 ? 5 : 6) === 0) {
+          ornaments.push({ x: dx * tip * .92, z: dz * tip * .92, y: level + pitch * .40,
+            kind: (j + index * 2) % 4, size: (.82 + index * .059) * (.82 + random() * .30), phase: random() * TAU });
+        }
+      }
+    }
+    for (let i = 0; i < 470; i++) {
+      const y = 17 + random() * 66;
+      const radial = random() ** .61 * (3 + (y - 17) * .36);
+      const a = random() * TAU;
+      addFrost(Math.cos(a) * radial, y, Math.sin(a) * radial, .21 + random() ** 1.5 * .65);
+    }
+
+    const goldBell = sprite(44, 54, c => {
+      c.translate(22, 24);
+      c.strokeStyle = '#f1db9e';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(0, -23); c.quadraticCurveTo(-3, -16, 0, -12); c.stroke();
+      const fill = c.createLinearGradient(-15, -5, 17, 6);
+      fill.addColorStop(0, '#574733'); fill.addColorStop(.33, '#f9d785');
+      fill.addColorStop(.56, '#99734a'); fill.addColorStop(.80, '#deb176'); fill.addColorStop(1, '#463947');
+      c.beginPath();
+      c.moveTo(-2, -13); c.bezierCurveTo(-12, -13, -9, -2, -16, 11);
+      c.quadraticCurveTo(0, 16, 16, 11); c.bezierCurveTo(8, -1, 12, -13, 2, -13);
+      c.closePath(); c.fillStyle = fill; c.fill(); c.strokeStyle = '#ffe1a3'; c.stroke();
+      c.beginPath(); c.ellipse(0, 12, 15, 3.6, 0, 0, TAU); c.fillStyle = '#654633'; c.fill(); c.stroke();
+      c.beginPath(); c.arc(-1, 16, 2.5, 0, TAU); c.fillStyle = '#ffd68a'; c.fill();
+      c.beginPath(); c.moveTo(-4, -9); c.quadraticCurveTo(-7, -4, -7, 4); c.strokeStyle = '#fff1c7bb'; c.stroke();
+    });
+    function bauble(colors) {
+      return sprite(40, 52, c => {
+        c.translate(20, 27);
+        c.strokeStyle = '#e5c69b'; c.lineWidth = 1.1;
+        c.beginPath(); c.moveTo(0, -26); c.lineTo(0, -11); c.stroke();
+        c.fillStyle = '#c9a878'; c.fillRect(-3, -13, 6, 4);
+        const fill = c.createRadialGradient(-4, -4, .6, .8, 2.1, 14.5);
+        [0, .35, .69, 1].forEach((at, i) => fill.addColorStop(at, colors[i]));
+        c.beginPath(); c.arc(0, 2, 12.2, 0, TAU); c.fillStyle = fill; c.fill();
+        c.strokeStyle = colors[1] + '80'; c.lineWidth = .75; c.stroke();
+        c.fillStyle = '#fff3d7c9';
+        c.beginPath(); c.ellipse(-4, -3, 1.3, 2.35, .62, 0, TAU); c.fill();
+      });
+    }
+    const ornamentArt = [goldBell, bauble(['#ffdac4', '#ee6860', '#a3293e', '#43152a']),
+      bauble(['#fff7b9', '#eabe60', '#a87837', '#4c3430']), bauble(['#dbffec', '#77d5b3', '#317b66', '#193847'])];
+
+    const halo = sprite(64, 64, c => {
+      const glow = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+      glow.addColorStop(0, '#e4f5ffef'); glow.addColorStop(.15, '#bbdcffb8');
+      glow.addColorStop(.34, '#89b7fa56'); glow.addColorStop(.66, '#6199f213'); glow.addColorStop(1, '#6199f200');
+      c.fillStyle = glow; c.fillRect(0, 0, 64, 64);
+    });
+    function glowAt(x, y, radius, alpha) {
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(halo, x - radius, y - radius, radius * 2, radius * 2);
+    }
+    const starArt = sprite(132, 120, c => {
+      c.translate(66, 60);
+      const rays = [[0, 65, .84], [Math.PI / 2, 52, .75], [Math.PI / 4, 27, .53], [-Math.PI / 4, 31, .58]];
+      for (const [angle, length, alpha] of rays) {
+        c.save();
+        c.rotate(angle);
+        c.globalAlpha = alpha;
+        const ray = c.createLinearGradient(-length, 0, length, 0);
+        ray.addColorStop(0, '#a7d3ff00'); ray.addColorStop(.38, '#b8deff4a');
+        ray.addColorStop(.5, '#f5fcff'); ray.addColorStop(.62, '#b8deff4a'); ray.addColorStop(1, '#a7d3ff00');
+        c.fillStyle = ray;
+        c.beginPath();
+        c.moveTo(-length, 0); c.lineTo(0, -1.15); c.lineTo(length, 0); c.lineTo(0, 1.15);
+        c.fill();
+        c.restore();
+      }
+      c.rotate(.085);
+      for (let i = 0; i < 8; i++) {
+        const a = i * TAU / 8 - Math.PI / 2;
+        const size = [27, 18, 23, 17, 23, 16, 21, 18][i];
+        for (const side of [-1, 1]) {
+          c.beginPath();
+          c.moveTo(0, 0); c.lineTo(Math.cos(a) * size, Math.sin(a) * size);
+          c.lineTo(Math.cos(a + side * Math.PI / 8) * 6.1, Math.sin(a + side * Math.PI / 8) * 6.1);
+          c.closePath();
+          c.fillStyle = side < 0 ? '#f5fcff' : '#a7c8e6'; c.fill();
+        }
+      }
+      c.fillStyle = '#fff'; c.fillRect(-2, -2, 4, 4);
+    });
+    function drawStar(time, x, y, size, flash) {
+      const pulse = .87 + .13 * Math.sin(time * 2.2);
+      glowAt(x, y, (64 + 36 * flash) * size, clamp(pulse * .76 + flash, 0, 1));
+      glowAt(x, y, 21 * size, .88);
+      ctx.globalAlpha = .92 + pulse * .08;
+      ctx.drawImage(starArt, x - 66 * size, y - 60 * size, 132 * size, 120 * size);
+      ctx.globalAlpha = 1;
+    }
+
+    const ringRandom = seeded(702);
+    const iceRings = [143, 210, 274, 330, 405].map((radius, index) => ({
+      radius, alpha: [1, .91, .62, .33, .19][index], dots: Array.from({ length: 235 + index * 49 }, () => {
+        const a = ringRandom() * TAU;
+        const r = radius + (ringRandom() + ringRandom() - 1) * (6 + index * 3);
+        return { x: Math.cos(a) * r, z: Math.sin(a) * r, size: .42 + ringRandom() ** 2.4 * 1.55 };
+      })
+    }));
+    function drawRings(time, progress, openingTime) {
+      const angle = time * .08 + .37;
+      const ca = Math.cos(angle), sa = Math.sin(angle);
+      ctx.save();
+      ctx.translate(0, 420);
+      ctx.scale(ringStretch, 1);
+      for (const [index, { radius, alpha, dots }] of iceRings.entries()) {
+        const opacity = index === 0 ? smoothstep(.55, 1.4, openingTime)
+          : smoothstep(.04 + index * .09, .31 + index * .12, progress);
+        if (opacity === 0) continue;
+        ctx.strokeStyle = '#9bd3ff'; ctx.lineWidth = 1.1;
+        ctx.globalAlpha = .11 * alpha * opacity;
+        ctx.beginPath(); ctx.ellipse(0, 0, radius, radius * .118, -.012, 0, TAU); ctx.stroke();
+        ctx.fillStyle = '#b0d8ff';
+        ctx.globalAlpha = .41 * alpha * opacity;
+        for (const { x, z, size } of dots) {
+          const rx = x * ca - z * sa;
+          const rz = z * ca + x * sa;
+          ctx.fillRect(rx, rz * .118 - rx * .011, size, size * .72);
+        }
+        const arc = .14 + .35 * Math.sin(time * .16 + radius);
+        ctx.globalAlpha = .18 * alpha * opacity;
+        ctx.lineWidth = 1.45;
+        ctx.beginPath(); ctx.ellipse(0, 0, radius, radius * .118, -.012, arc, arc + .68); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function smoothstep(start, end, value) {
+      const t = clamp((value - start) / (end - start), 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+
+    const ribbon = [];
+    const ribbonSparks = [];
+    const ribbonRandom = seeded(251);
+    const ribbonSegments = 448;
+    for (let i = 0; i <= ribbonSegments; i++) {
+      const t = i / ribbonSegments;
+      const phase = t * TAU * 6.35 + .78;
+      const radius = 12 + 188 * t ** 1.04 + 2.6 * Math.sin(phase * .32);
+      ribbon.push({ x: radius * Math.cos(phase), z: radius * Math.sin(phase), y: 44 + 370 * t,
+        radius, fade: smoothstep(0, .074, t) * smoothstep(0, .079, 1 - t) });
+    }
+    for (let i = 0; i <= 365; i++) {
+      const sparkle = ribbonRandom();
+      if (sparkle >= .84) {
+        ribbonSparks.push({ index: Math.round(i * ribbonSegments / 365), size: 4 + sparkle * 5, phase: i * .7 });
+      }
+    }
+    function project(p, ca, sa) {
+      const x = p.x * ca - p.z * sa;
+      const z = p.z * ca + p.x * sa;
+      const perspective = 1 + z * .00047;
+      return { x: x * perspective, y: p.y + z * .121, z, perspective };
+    }
+    const ribbonScreen = ribbon.map(p => ({ x: 0, y: 0, nx: 0, ny: 0, light: 0, fade: p.fade }));
+    const ribbonHead = { x: 0, y: 0, nx: 0, ny: 0, light: 0, fade: 0 };
+    let firstRibbonPoint = ribbonSegments;
+    function traceRibbon(angle, progress) {
+      // 只投影已画出的区段，并保留前方相邻点来计算端点法线。
+      const index = (1 - progress) * ribbonSegments;
+      firstRibbonPoint = Math.ceil(index);
+      const ca = Math.cos(angle), sa = Math.sin(angle);
+      projectRibbon(ca, sa, Math.floor(index));
+      const prior = ribbonScreen[Math.floor(index)];
+      const next = ribbonScreen[firstRibbonPoint];
+      const fraction = index % 1;
+      ribbonHead.x = mix(prior.x, next.x, fraction);
+      ribbonHead.y = mix(prior.y, next.y, fraction);
+      ribbonHead.nx = mix(prior.nx, next.nx, fraction);
+      ribbonHead.ny = mix(prior.ny, next.ny, fraction);
+      ribbonHead.light = mix(prior.light, next.light, fraction);
+      ribbonHead.fade = mix(prior.fade, next.fade, fraction);
+    }
+    function projectRibbon(ca, sa, headIndex) {
+      for (let i = Math.max(0, headIndex - 1); i < ribbon.length; i++) {
+        const p = ribbon[i];
+        const x = p.x * ca - p.z * sa;
+        const z = p.z * ca + p.x * sa;
+        const screen = ribbonScreen[i];
+        screen.x = x * (1 + z * .00047);
+        screen.y = p.y + z * .121;
+        // 侧面转向正面时，让高光逐渐变强。
+        screen.light = p.fade * smoothstep(-.21, .73, z / p.radius);
+      }
+      for (let i = headIndex; i < ribbonScreen.length; i++) {
+        const before = ribbonScreen[Math.max(0, i - 1)];
+        const after = ribbonScreen[Math.min(ribbonScreen.length - 1, i + 1)];
+        const dx = after.x - before.x;
+        const dy = after.y - before.y;
+        const length = Math.sqrt(dx * dx + dy * dy);
+        const inverse = 1 / Math.max(length, 1e-6);
+        ribbonScreen[i].nx = -dy * inverse;
+        ribbonScreen[i].ny = dx * inverse;
+      }
+    }
+
+    // 两边沿同一条曲线的法线展开，线宽和亮度随深度连续变化。
+    function fillRibbonBand(halfWidth, color, alpha, highlight) {
+      const headWidth = halfWidth * (highlight ? ribbonHead.light : ribbonHead.fade);
+      ctx.beginPath();
+      ctx.moveTo(ribbonHead.x + ribbonHead.nx * headWidth, ribbonHead.y + ribbonHead.ny * headWidth);
+      for (let i = firstRibbonPoint; i < ribbonScreen.length; i++) {
+        const p = ribbonScreen[i];
+        const offset = halfWidth * (highlight ? p.light : p.fade);
+        ctx.lineTo(p.x + p.nx * offset, p.y + p.ny * offset);
+      }
+      for (let i = ribbonScreen.length - 1; i >= firstRibbonPoint; i--) {
+        const p = ribbonScreen[i];
+        const offset = halfWidth * (highlight ? p.light : p.fade);
+        ctx.lineTo(p.x - p.nx * offset, p.y - p.ny * offset);
+      }
+      ctx.lineTo(ribbonHead.x - ribbonHead.nx * headWidth, ribbonHead.y - ribbonHead.ny * headWidth);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.fill();
+    }
+    function prismInk(time) {
+      const gradient = ctx.createLinearGradient(0, 42, 0, 433);
+      for (let i = 0; i <= 4; i++) gradient.addColorStop(i / 4, 'hsl(' + (time * 49 + i * 72) % 360 + ' 87% 78%)');
+      return gradient;
+    }
+    function drawRibbon(front, time, spectrum) {
+      const [rim, line, core] = activeTheme.ink;
+      const light = settings.glow;
+      if (front) {
+        fillRibbonBand(3.95, spectrum || rim, .116 * light, true);
+        fillRibbonBand(1.46, spectrum || line, .39 * light, true);
+        fillRibbonBand(.46, core, Math.min(1, .82 * light), true);
+        ctx.fillStyle = '#e6f3ff';
+        for (const { index, size, phase } of ribbonSparks) {
+          const p = ribbonScreen[index];
+          if (index < firstRibbonPoint || p.light <= 0) continue;
+          const lit = firstRibbonPoint === 0 ? 1 : smoothstep(0, 9, index - firstRibbonPoint);
+          const intensity = (.42 + .27 * Math.sin(phase + time * 2.5)) * p.light * lit;
+          glowAt(p.x, p.y, size, intensity);
+          ctx.globalAlpha = .60 * intensity;
+          ctx.fillRect(p.x - .8, p.y - .8, 1.6, 1.6);
+        }
+      } else {
+        fillRibbonBand(1.8, spectrum || (settings.theme === 'ice' ? '#85bdff' : rim), .13 * light, false);
+        fillRibbonBand(.41, spectrum || (settings.theme === 'ice' ? '#e3f2ff' : core), .35 * light, false);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawRibbonWake(strength) {
+      if (strength <= 0 || firstRibbonPoint >= ribbonSegments) return;
+      const start = firstRibbonPoint;
+      const end = Math.min(start + 40, ribbonSegments);
+      // 在正在画的末端加一道贴合轨迹、越往后越细的短光尾。
+      ctx.beginPath();
+      ctx.moveTo(ribbonHead.x + ribbonHead.nx, ribbonHead.y + ribbonHead.ny);
+      for (let i = start; i <= end; i++) {
+        const { x, y, nx, ny } = ribbonScreen[i];
+        const w = (end - i) / 40;
+        ctx.lineTo(x + nx * w, y + ny * w);
+      }
+      for (let i = end; i >= start; i--) {
+        const { x, y, nx, ny } = ribbonScreen[i];
+        const w = (end - i) / 40;
+        ctx.lineTo(x - nx * w, y - ny * w);
+      }
+      ctx.lineTo(ribbonHead.x - ribbonHead.nx, ribbonHead.y - ribbonHead.ny);
+      ctx.closePath();
+      ctx.fillStyle = settings.theme === 'ice' ? '#d8efff' : activeTheme.ink[2];
+      ctx.globalAlpha = Math.min(1, .78 * strength * settings.glow);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    function drawFrost(ca, sa, time, revealY) {
+      // 按色彩批绘雪点，每帧只算一次树身的旋转角。
+      ctx.globalAlpha = .76;
+      for (let group = 0; group < frost.length; group++) {
+        const points = frost[group];
+        ctx.fillStyle = activeTheme.frost[group];
+        for (let i = 0; i < points.length; i += particleStep) {
+          const p = points[i];
+          if (p.y <= revealY) continue;
+          const emergence = Math.min(1, (p.y - revealY) / 42);
+          const x = p.x * ca - p.z * sa;
+          const z = p.z * ca + p.x * sa;
+          const perspective = 1 + z * .00047;
+          const size = p.size * perspective * emergence;
+          ctx.fillRect(x * perspective - size * .5, p.y + z * .121, size, size * .80);
+        }
+      }
+      for (const crystal of crystals) {
+        const emergence = smoothstep(revealY, revealY + 46, crystal.y);
+        if (emergence === 0) continue;
+        const p = project(crystal, ca, sa);
+        const near = clamp((p.z + 26) / 50, 0, 1);
+        const light = (.28 + .44 * Math.sin(time * 2.35 + crystal.phase)) * near * emergence;
+        if (light <= 0) continue;
+        glowAt(p.x, p.y, 4 + crystal.size * 3.7, light);
+        ctx.fillStyle = '#f1fbff'; ctx.globalAlpha = light;
+        ctx.fillRect(p.x - .85, p.y - .85, 1.7, 1.7);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawOrnaments(ca, sa, time, front, bornAt) {
+      for (const ornament of ornaments) {
+        const delay = .48 * clamp(1 - ornament.y / 410, 0, 1);
+        const opacity = smoothstep(delay, delay + .62, bornAt);
+        if (opacity === 0) continue;
+        const { x, y, z, perspective } = project(ornament, ca, sa);
+        if ((z >= 0) !== front) continue;
+        const scale = ornament.size * perspective;
+        const sway = Math.sin(2.1 * time + ornament.phase) * .07;
+        const art = ornamentArt[ornament.kind];
+        const w = art.width * .48 * scale;
+        const h = art.height * .48 * scale;
+        ctx.save();
+        ctx.globalAlpha = opacity * (.56 + .4 * clamp(z / 44, -.79, 1));
+        ctx.translate(x, y);
+        ctx.rotate(sway);
+        ctx.drawImage(art, -w / 2, 0, w, h);
+        ctx.restore();
+      }
+    }
+
+    const snowRandom = seeded(357);
+    const snow = Array.from({ length: 116 }, () => ({
+      x: snowRandom(), y: snowRandom(), size: .57 + snowRandom() ** 2 * 2.2,
+      pace: .011 + snowRandom() * .044, sway: snowRandom() * TAU, opacity: .11 + snowRandom() * .46
+    }));
+    function drawSnow(time) {
+      ctx.fillStyle = '#deefff';
+      const pad = 24;
+      const count = Math.round(snow.length * settings.snow);
+      for (let i = 0; i < count; i++) {
+        const flake = snow[i];
+        const x = flake.x * (width + pad * 2) - pad + Math.sin(time * .49 + flake.sway) * (10 + flake.size * 5);
+        const y = ((flake.y + time * flake.pace) % 1) * (height + pad * 2) - pad;
+        ctx.globalAlpha = flake.opacity;
+        if (flake.size > 1.9) {
+          ctx.drawImage(halo, x - flake.size * 2, y - flake.size * 2, flake.size * 4, flake.size * 4);
+        } else {
+          ctx.fillRect(x, y, flake.size, flake.size);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    const sparks = [];
+    const sparkRandom = seeded(1337);
+    function addSparks(x, y) {
+      for (let i = 0; i < 30; i++) {
+        const a = sparkRandom() * TAU;
+        const speed = 10 + sparkRandom() * 96;
+        sparks.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 23,
+          life: .54 + sparkRandom() * .71, start: time, size: .7 + sparkRandom() * 2.1 });
+      }
+      if (sparks.length > 150) sparks.splice(0, sparks.length - 150);
+    }
+    function drawSparks(time) {
+      ctx.fillStyle = '#f5fbff';
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        const age = time - s.start;
+        if (age >= s.life) { sparks.splice(i, 1); continue; }
+        const x = s.x + s.vx * age;
+        const y = s.y + s.vy * age + 37 * age * age;
+        const fade = (1 - age / s.life) ** 1.4;
+        glowAt(x, y, 3 + s.size * 2.2, fade);
+        ctx.globalAlpha = fade;
+        ctx.fillRect(x, y, s.size, s.size);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    const treeGlow = sprite(398, 144, c => {
+      wash(c, 199, 72, 199, 72, '#89b8ea1a', '#5e91c317');
+    });
+    const traceStart = 1.67;
+    const traceEnd = 7.24;
+    const crownEnd = 7.95;
+    const openingEnd = 9.35;
+    // 让星星从树底中央接入，第一圈先往左掠过冰面。
+    const ribbonPhaseOffset = -Math.PI / 2 - (TAU * 6.35 + .78) - .14 - traceStart * .48;
+    let openingTime = reducedMotion.matches ? openingEnd : 0;
+    let greetingOpacity = 0;
+    let time = 0, angle = .14, targetAngle = angle;
+    let last = 0, frameId = null, paused = reducedMotion.matches;
+    let slowFrames = 0, particleStep = 1;
+    let resizePending = false, rotationPending = false;
+    let drag = null;
+    const byId = id => document.getElementById(id);
+    const studio = byId('studio');
+    const studioTitle = byId('studio-title');
+    const studioBody = byId('studio-body');
+    const studioTools = byId('studio-tools');
+    const panels = [...studio.querySelectorAll('[data-panel]')];
+    const panelTitles = { photos: '拍立得暗房', letter: '冬夜信笺', gift: '星愿礼盒', light: '光影工坊' };
+    const storageKey = 'aurora-christmas-studio-v1';
+    function loadStudio() {
+      try { return JSON.parse(localStorage.getItem(storageKey)) || {}; }
+      catch { return {}; }
+    }
+    const stored = loadStudio();
+    const maxPhotos = 6;
+    const photos = [];
+    let selectedPhoto = null;
+    const filmTones = ['natural', 'warm', 'silver'];
+    const letter = {
+      to: typeof stored.letter?.to === 'string' ? stored.letter.to.slice(0, 30) : '',
+      message: typeof stored.letter?.message === 'string' ? stored.letter.message.slice(0, 180) : '',
+      from: typeof stored.letter?.from === 'string' ? stored.letter.from.slice(0, 30) : '',
+      photo: typeof stored.letter?.photo === 'string' ? stored.letter.photo : ''
+    };
+    const themes = {
+      ice: { name: '极光冰蓝', hue: 0, ink: ['#76bbff', '#9bccff', '#edf8ff'], frost: frostColors },
+      teal: { name: '松林流萤', hue: -40, ink: ['#3ad7b6', '#85ebce', '#edfff6'], frost: ['#164b52', '#2a6766', '#3b9590', '#56b6a9', '#81d9bc', '#b6efdb', '#e6fff3'] },
+      gold: { name: '金铃暖冬', hue: -161, ink: ['#f1a54a', '#ffcc83', '#fff5d7'], frost: ['#59412b', '#775239', '#9d7850', '#bd9b64', '#e1ba7b', '#fae0ae', '#fffae6'] },
+      rose: { name: '莓雪晚霞', hue: 104, ink: ['#f27aa8', '#ffb9d1', '#fff0f8'], frost: ['#542d54', '#79446c', '#9e5c86', '#c07ba4', '#df9ec1', '#fac4df', '#ffecf7'] },
+      violet: { name: '紫雾星穹', hue: 48, ink: ['#a58afa', '#d5b3ff', '#f9efff'], frost: ['#382859', '#533d77', '#715396', '#9176b6', '#b6a0d5', '#dac6f5', '#f4eaff'] },
+      prism: { name: '五色流光', hue: 8, ink: ['#78dfc4', '#bac9ff', '#fff5e9'], frost: frostColors }
+    };
+    const defaults = { theme: 'ice', glow: 1, aurora: 1, snow: 1, tempo: 1 };
+    const settings = { ...defaults };
+    if (Object.hasOwn(themes, stored.settings?.theme)) settings.theme = stored.settings.theme;
+    const sliders = [...studio.querySelectorAll('[data-setting]')];
+    for (const range of sliders) {
+      const value = stored.settings?.[range.dataset.setting];
+      if (typeof value === 'number' && Number.isFinite(value)) settings[range.dataset.setting] = clamp(value, +range.min, +range.max);
+    }
+    let activeTheme = themes[settings.theme];
+    function saveStudio(status) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({
+          photos: photosReady ? photos.map(({ id, src, caption, tone, hung }) => ({ id, src, caption, tone, hung })) : stored.photos,
+          letter, settings
+        }));
+      } catch {
+        if (status) status.textContent = '浏览器存储不可用，本次修改将在页面关闭后清除。';
+      }
+    }
+    // 跨面板的所有改动只从本机读取和保存。大图仅在导入或导出时解码、绘制。
+    function readImage(src) {
+      return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = src;
+      });
+    }
+    function coverImage(c, image, x, y, w, h) {
+      const iw = image.width, ih = image.height;
+      const scale = Math.max(w / iw, h / ih);
+      const sw = w / scale, sh = h / scale;
+      c.drawImage(image, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
+    }
+    function textLines(c, text, maxWidth) {
+      const lines = [];
+      for (const paragraph of text.split('\n')) {
+        let line = '';
+        for (const character of paragraph) {
+          if (line && c.measureText(line + character).width > maxWidth) {
+            lines.push(line.trimEnd());
+            line = '';
+          }
+          line += character;
+        }
+        lines.push(line.trimEnd());
+      }
+      return lines;
+    }
+    function paintPhoto(c, photo, x, y, width, height, fit) {
+      const supportsFilter = 'filter' in c;
+      c.save();
+      if (supportsFilter && photo.tone !== 'natural') c.filter = photo.tone === 'silver'
+        ? 'grayscale(1) contrast(1.08)' : 'sepia(.24) saturate(1.16)';
+      if (fit) {
+        const scale = Math.min(width / photo.image.width, height / photo.image.height);
+        const w = photo.image.width * scale, h = photo.image.height * scale;
+        c.drawImage(photo.image, x + (width - w) / 2, y + (height - h) / 2, w, h);
+      } else {
+        coverImage(c, photo.image, x, y, width, height);
+      }
+      if (!supportsFilter && photo.tone !== 'natural') {
+        c.globalCompositeOperation = photo.tone === 'silver' ? 'saturation' : 'soft-light';
+        c.fillStyle = photo.tone === 'silver' ? '#aaa' : '#d5a26780';
+        c.fillRect(x, y, width, height);
+      }
+      c.restore();
+    }
+    function drawPolaroid(surface, photo) {
+      const c = surface.getContext('2d');
+      const w = surface.width, h = surface.height, inset = Math.round(w * .063);
+      const side = w - 2 * inset;
+      c.clearRect(0, 0, w, h);
+      const paper = c.createLinearGradient(0, 0, w, h);
+      paper.addColorStop(0, '#fff6e9');
+      paper.addColorStop(1, '#dccaBD');
+      c.fillStyle = paper; c.fillRect(0, 0, w, h);
+      c.lineWidth = w * .004;
+      c.strokeStyle = '#97796564'; c.strokeRect(inset * .45, inset * .45, w - inset * .9, h - inset * .9);
+      c.save();
+      c.beginPath(); c.roundRect(inset, inset, side, side, w * .012); c.clip();
+      c.fillStyle = '#202035'; c.fillRect(inset, inset, side, side);
+      paintPhoto(c, photo, inset, inset, side, side, true);
+      c.restore();
+      const start = inset + side + (h - inset - side) * .36;
+      const fontSize = Math.round(w * .042);
+      if (photo.caption.trim()) {
+        c.fillStyle = '#493744'; c.font = `${fontSize}px Georgia, "Songti SC", SimSun, serif`;
+        textLines(c, photo.caption, side).slice(0, 2).forEach((line, i) => c.fillText(line, inset, start + fontSize * i * 1.16));
+      } else {
+        c.textAlign = 'center'; c.font = `${fontSize}px Georgia, serif`; c.fillStyle = '#866957';
+        c.fillText('✧', w / 2, start + fontSize * .34);
+        c.textAlign = 'start';
+      }
+    }
+    function drawPhotoOrnament(surface, photo) {
+      const c = surface.getContext('2d');
+      c.clearRect(0, 0, surface.width, surface.height);
+      c.strokeStyle = '#d8b782c7'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(48, 4); c.bezierCurveTo(33, 14, 66, 30, 48, 44); c.stroke();
+      c.fillStyle = '#edce97'; c.beginPath(); c.arc(48, 5, 4, 0, TAU); c.fill();
+      c.strokeStyle = '#f5d499'; c.lineWidth = 3.5;
+      c.beginPath(); c.ellipse(48, 41, 8, 9, 0, 0, TAU); c.stroke();
+      const rim = c.createLinearGradient(10, 48, 84, 152);
+      rim.addColorStop(0, '#c4b5e6'); rim.addColorStop(.3, '#534868'); rim.addColorStop(.68, '#2a283f'); rim.addColorStop(1, '#a394c2');
+      c.beginPath(); c.roundRect(5, 47, 86, 100, [33, 33, 31, 31]);
+      c.fillStyle = rim; c.fill(); c.strokeStyle = '#d8c3e49c'; c.lineWidth = 2; c.stroke();
+      c.save();
+      c.beginPath(); c.roundRect(13, 55, 70, 79, [27, 27, 25, 25]); c.clip();
+      paintPhoto(c, photo, 13, 55, 70, 79, false);
+      const glass = c.createLinearGradient(17, 56, 81, 133);
+      glass.addColorStop(0, '#e4d2ff3b'); glass.addColorStop(.37, '#a4a4e800'); glass.addColorStop(1, '#14142f69');
+      c.fillStyle = glass; c.fillRect(13, 55, 70, 79);
+      c.restore();
+      c.beginPath(); c.roundRect(13, 55, 70, 79, [27, 27, 25, 25]);
+      c.lineWidth = 2; c.strokeStyle = '#1a1a30a6'; c.stroke();
+      c.fillStyle = '#e9cfa2'; c.beginPath(); c.moveTo(48, 136); c.lineTo(52, 140); c.lineTo(48, 144); c.lineTo(44, 140); c.fill();
+    }
+    function preparePhoto(photo) {
+      photo.art = sprite(96, 152, c => drawPhotoOrnament(c.canvas, photo));
+      return photo;
+    }
+    const photoPreview = byId('photo-preview');
+    const photoState = byId('photo-state');
+    const photoEditor = byId('photo-editor');
+    const photoPreviewCopy = byId('photo-preview-copy');
+    const photoCaption = byId('photo-caption');
+    const photoFilter = byId('photo-filter');
+    const photoStatus = byId('photo-status');
+    const photoFiles = byId('photo-files');
+    const photoPicks = byId('photo-picks');
+    const photoHang = byId('photo-hang');
+    const photoSave = byId('photo-save');
+    const photoRemove = byId('photo-remove');
+    let importing = false;
+    let photosReady = false;
+    let saveTimer = 0;
+    function queueSave(status) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => { saveTimer = 0; saveStudio(status); }, 300);
+    }
+    function refreshPhotos(rebuild = true) {
+      byId('photo-count').textContent = `${photos.length} / ${maxPhotos} 张`;
+      byId('photo-empty').hidden = Boolean(selectedPhoto);
+      photoPreview.hidden = !selectedPhoto;
+      photoEditor.hidden = !selectedPhoto;
+      photoPreviewCopy.hidden = Boolean(selectedPhoto);
+      for (const control of [photoCaption, photoFilter, photoHang, photoSave, photoRemove]) control.disabled = !selectedPhoto;
+      photoFiles.disabled = !photosReady || importing || photos.length >= maxPhotos;
+      photoCaption.value = selectedPhoto?.caption || '';
+      photoFilter.value = selectedPhoto?.tone || 'natural';
+      photoHang.textContent = selectedPhoto?.hung ? '从树上取下' : '挂到树上';
+      photoState.dataset.hung = String(Boolean(selectedPhoto?.hung));
+      photoState.textContent = !selectedPhoto ? '' : selectedPhoto.hung ? '已挂在树上' : '仅保存在相册';
+      if (selectedPhoto && studio.open && studio.dataset.active === 'photos') drawPolaroid(photoPreview, selectedPhoto);
+      if (!rebuild) {
+        for (const [index, button] of [...photoPicks.children].entries()) updatePhotoPick(button, photos[index], index);
+        return;
+      }
+      photoPicks.replaceChildren();
+      for (const [index, photo] of photos.entries()) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.photoId = photo.id;
+        updatePhotoPick(button, photo, index);
+        const thumbnail = document.createElement('img');
+        thumbnail.src = photo.src;
+        thumbnail.alt = '';
+        button.append(thumbnail);
+        photoPicks.append(button);
+      }
+    }
+    function updatePhotoPick(button, photo, index) {
+      button.dataset.hung = String(photo.hung);
+      button.setAttribute('aria-label', `照片 ${index + 1}，${photo.hung ? '已挂在树上' : '仅保存在相册'}`);
+      button.setAttribute('aria-pressed', String(photo === selectedPhoto));
+    }
+    function selectPhoto(photo) {
+      selectedPhoto = photo;
+      refreshPhotos(false);
+    }
+    photoPicks.addEventListener('click', event => {
+      const id = event.target.closest('button')?.dataset.photoId;
+      const photo = photos.find(item => item.id === id);
+      if (photo) selectPhoto(photo);
+    });
+    async function importPhoto(file) {
+      if (file.type && !file.type.startsWith('image/')) throw new Error('Unsupported image');
+      const url = URL.createObjectURL(file);
+      try {
+        const original = await readImage(url);
+        const scale = Math.min(1, 960 / Math.max(original.width, original.height));
+        const image = sprite(Math.max(1, Math.round(original.width * scale)), Math.max(1, Math.round(original.height * scale)), c => {
+          c.fillStyle = '#f8efdc'; c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+          c.drawImage(original, 0, 0, c.canvas.width, c.canvas.height);
+        });
+        const src = image.toDataURL('image/jpeg', .82);
+        const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+        return preparePhoto({ id, src, image, caption: '', tone: 'natural', hung: true });
+      } finally { URL.revokeObjectURL(url); }
+    }
+    photoFiles.addEventListener('change', async () => {
+      if (!photosReady || importing) return;
+      const files = [...photoFiles.files];
+      photoFiles.value = '';
+      if (!files.length) return;
+      importing = true;
+      refreshPhotos(false);
+      photoStatus.textContent = '正在冲印照片…';
+      const batch = files.slice(0, maxPhotos - photos.length);
+      let added = 0;
+      for (const file of batch) {
+        try {
+          selectedPhoto = await importPhoto(file);
+          photos.push(selectedPhoto);
+          added++;
+        } catch { /* 保留同批次中浏览器能够解码的照片 */ }
+      }
+      importing = false;
+      refreshPhotos();
+      const skipped = files.length - added;
+      photoStatus.textContent = added ? `已挂上 ${added} 张照片。${skipped ? `有 ${skipped} 张未导入。` : ''}`
+        : '没有可导入的照片，请试试 JPG、PNG 或 WebP。';
+      saveStudio(photoStatus);
+      requestSceneDraw();
+    });
+    for (const control of [photoCaption, photoFilter]) control.addEventListener('input', () => {
+      if (!selectedPhoto) return;
+      selectedPhoto.caption = photoCaption.value;
+      if (selectedPhoto.tone !== photoFilter.value) {
+        selectedPhoto.tone = photoFilter.value;
+        drawPhotoOrnament(selectedPhoto.art, selectedPhoto);
+        if (selectedPhoto.hung) requestSceneDraw();
+      }
+      drawPolaroid(photoPreview, selectedPhoto);
+      queueSave(photoStatus);
+    });
+    photoHang.addEventListener('click', () => {
+      if (!selectedPhoto) return;
+      selectedPhoto.hung = !selectedPhoto.hung;
+      photoStatus.textContent = selectedPhoto.hung ? '已挂到树上。' : '已从树上取下，照片仍在暗房。';
+      refreshPhotos(false);
+      saveStudio(photoStatus);
+      requestSceneDraw();
+    });
+    photoRemove.addEventListener('click', () => {
+      if (!selectedPhoto) return;
+      const index = photos.indexOf(selectedPhoto);
+      if (letter.photo === selectedPhoto.id) letter.photo = '';
+      photos.splice(index, 1);
+      selectedPhoto = photos[Math.min(index, photos.length - 1)] || null;
+      refreshPhotos();
+      photoStatus.textContent = '已移除照片。';
+      saveStudio(photoStatus);
+      requestSceneDraw();
+    });
+    function exportPNG(canvas, name, status) {
+      canvas.toBlob(blob => {
+        if (!blob) { status.textContent = '导出失败，请重试。'; return; }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30_000);
+        status.textContent = '已生成 PNG。';
+      }, 'image/png');
+    }
+    photoSave.addEventListener('click', () => {
+      if (!selectedPhoto) return;
+      const image = document.createElement('canvas');
+      image.width = 900;
+      image.height = 1076;
+      drawPolaroid(image, selectedPhoto);
+      exportPNG(image, '冬夜拍立得.png', photoStatus);
+    });
+    async function restorePhotos() {
+      refreshPhotos();
+      const saved = Array.isArray(stored.photos) ? stored.photos.slice(0, maxPhotos) : [];
+      const restored = await Promise.allSettled(saved.filter(item => typeof item?.id === 'string' && /^data:image\/jpeg;base64,/.test(item.src)).map(async item => {
+        const image = await readImage(item.src);
+        return preparePhoto({ id: item.id, src: item.src, image,
+          caption: typeof item.caption === 'string' ? item.caption.slice(0, 44) : '',
+          tone: filmTones.includes(item.tone) ? item.tone : 'natural', hung: item.hung !== false });
+      }));
+      photos.push(...restored.filter(result => result.status === 'fulfilled').map(result => result.value));
+      photosReady = true;
+      selectedPhoto = photos[0] || null;
+      refreshPhotos();
+      refreshLetterImages();
+      requestSceneDraw();
+    }
+
+    const letterUnseal = byId('letter-unseal');
+    const letterOpen = byId('letter-open');
+    const letterActions = byId('letter-actions');
+    const letterImage = byId('letter-image');
+    const letterPhoto = byId('letter-photo');
+    const letterStatus = byId('letter-status');
+    const letterInputs = { to: byId('letter-to'), message: byId('letter-message'), from: byId('letter-from') };
+    function setSeal(open) {
+      letterUnseal.hidden = open;
+      letterOpen.hidden = !open;
+      letterActions.hidden = !open;
+      studio.classList.toggle('letter-sealed', !open);
+    }
+    function refreshLetterPhoto() {
+      const photo = photos.find(item => item.id === letter.photo);
+      letterPhoto.hidden = !photo;
+      if (photo) drawPolaroid(letterPhoto, photo);
+    }
+    function refreshLetterImages() {
+      const choices = [new Option('不附照片', '')];
+      photos.forEach((photo, i) => choices.push(new Option(photo.caption.trim() || `照片 ${i + 1}`, photo.id)));
+      letterImage.replaceChildren(...choices);
+      letterImage.value = choices.some(option => option.value === letter.photo) ? letter.photo : '';
+      refreshLetterPhoto();
+    }
+    letterUnseal.addEventListener('click', () => { setSeal(true); letterOpen.focus({ preventScroll: true }); });
+    byId('letter-seal').addEventListener('click', () => { setSeal(false); letterUnseal.focus(); });
+    for (const [key, input] of Object.entries(letterInputs)) {
+      input.value = letter[key];
+      input.addEventListener('input', () => { letter[key] = input.value; queueSave(letterStatus); });
+    }
+    letterImage.addEventListener('change', () => {
+      letter.photo = letterImage.value;
+      refreshLetterPhoto();
+      saveStudio(letterStatus);
+    });
+    byId('letter-save').addEventListener('click', () => {
+      const photo = photos.find(item => item.id === letter.photo);
+      const w = photo ? 1320 : 900;
+      const h = 1050;
+      const image = sprite(w, h, c => {
+        const paper = c.createLinearGradient(0, 0, w, h);
+        paper.addColorStop(0, '#fff8df'); paper.addColorStop(1, '#e5d7b7');
+        c.fillStyle = paper; c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#b7a17c'; c.lineWidth = 3; c.strokeRect(38, 38, w - 76, h - 76);
+        if (photo) {
+          c.save(); c.translate(276, 510); c.rotate(-.045);
+          c.shadowColor = '#5843293c'; c.shadowBlur = 32; c.shadowOffsetY = 12;
+          const print = document.createElement('canvas');
+          print.width = 360;
+          print.height = 430;
+          drawPolaroid(print, photo);
+          c.drawImage(print, -180, -215);
+          c.restore();
+        }
+        const left = photo ? 537 : 116;
+        const textWidth = w - left - 100;
+        c.fillStyle = '#5e4936'; c.font = '600 58px Georgia, "Songti SC", SimSun, serif';
+        c.fillText('冬夜来信', left, 176);
+        c.font = '31px Georgia, "Songti SC", SimSun, serif';
+        c.fillText(`致 ${letter.to.trim() || '亲爱的你'}`, left, 260, textWidth);
+        c.font = '32px Georgia, "Songti SC", SimSun, serif';
+        const lines = textLines(c, letter.message.trim() || '愿你圣诞快乐，平安如愿。', textWidth);
+        const lineHeight = Math.min(50, 525 / Math.max(1, lines.length));
+        if (lineHeight < 32) c.font = `${Math.max(12, lineHeight * .8)}px Georgia, "Songti SC", SimSun, serif`;
+        lines.forEach((line, i) => c.fillText(line, left, 334 + lineHeight * i));
+        c.textAlign = 'right'; c.font = '29px Georgia, "Songti SC", SimSun, serif';
+        c.fillText(letter.from.trim() || '冬夜寄信人', w - 100, 940, textWidth);
+      });
+      exportPNG(image, '冬夜信笺.png', letterStatus);
+    });
+
+    const themePicks = byId('theme-picks');
+    for (const [key, theme] of Object.entries(themes)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.theme = key;
+      const label = document.createElement('span');
+      label.textContent = theme.name;
+      button.append(label);
+      button.style.setProperty('--swatch', theme.ink[1]);
+      themePicks.append(button);
+    }
+    function miniatureTree(theme, key) {
+      return sprite(184, 100, c => {
+        const w = c.canvas.width, h = c.canvas.height;
+        const random = seeded(492);
+        const sky = c.createLinearGradient(0, 0, w, h);
+        sky.addColorStop(0, '#101022'); sky.addColorStop(1, '#090d1b');
+        c.fillStyle = sky; c.fillRect(0, 0, w, h);
+        const auroraLight = c.createLinearGradient(9, 0, 164, 77);
+        auroraLight.addColorStop(0, '#ffffff00'); auroraLight.addColorStop(.36, theme.ink[0] + '8c');
+        auroraLight.addColorStop(.68, (key === 'prism' ? '#e18db6' : theme.ink[1]) + '6e');
+        auroraLight.addColorStop(1, '#ffffff00');
+        c.strokeStyle = auroraLight; c.lineWidth = 9;
+        c.beginPath(); c.moveTo(-8, 50); c.bezierCurveTo(50, 34, 62, -7, 119, 26);
+        c.bezierCurveTo(144, 43, 162, 47, 195, 27); c.stroke();
+        for (let i = 0; i < 34; i++) {
+          c.fillStyle = theme.ink[2] + (i % 4 ? '75' : 'bf');
+          c.fillRect(random() * w, random() * h, 1.15, 1.15);
+        }
+        c.fillStyle = '#17172c';
+        c.beginPath(); c.moveTo(0, 80); c.lineTo(26, 65); c.lineTo(55, 81);
+        c.lineTo(84, 68); c.lineTo(120, 84); c.lineTo(157, 67); c.lineTo(184, 77);
+        c.lineTo(184, 100); c.lineTo(0, 100); c.fill();
+        for (let i = 0; i < 214; i++) {
+          const height = random() * 65, radius = height * .53;
+          c.fillStyle = theme.frost[2 + i % 5];
+          c.fillRect(92 + (random() * 2 - 1) * radius, 20 + height, .8 + random() * 1.35, 1);
+        }
+        c.strokeStyle = theme.ink[2]; c.lineWidth = 1;
+        c.beginPath();
+        for (let i = 0; i <= 100; i++) {
+          const t = i / 100;
+          const x = 92 + t * 34 * Math.sin(t * TAU * 4.3);
+          const y = 20 + t * 65 + t * 4 * Math.cos(t * TAU * 4.3);
+          if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.stroke();
+        c.fillStyle = theme.ink[2]; c.beginPath();
+        c.moveTo(92, 12); c.lineTo(94, 18); c.lineTo(100, 20); c.lineTo(94, 22);
+        c.lineTo(92, 28); c.lineTo(90, 22); c.lineTo(84, 20); c.lineTo(90, 18); c.fill();
+      });
+    }
+    let swatchesReady = false;
+    function prepareThemeSwatches() {
+      if (swatchesReady) return;
+      swatchesReady = true;
+      for (const button of themePicks.children) {
+        const key = button.dataset.theme;
+        const swatch = miniatureTree(themes[key], key);
+        swatch.className = 'theme-swatch';
+        swatch.setAttribute('aria-hidden', 'true');
+        button.prepend(swatch);
+      }
+    }
+    function updateLight() {
+      activeTheme = themes[settings.theme];
+      aurora.style.visibility = settings.aurora ? '' : 'hidden';
+      aurora.style.filter = settings.aurora === 1 && activeTheme.hue === 0 ? ''
+        : `hue-rotate(${activeTheme.hue}deg) brightness(${settings.aurora})`;
+      for (const button of themePicks.children) button.setAttribute('aria-pressed', String(button.dataset.theme === settings.theme));
+      studio.style.setProperty('--active-light', activeTheme.ink[1]);
+      for (const range of sliders) {
+        range.value = settings[range.dataset.setting];
+        const percentage = `${Math.round(Number(range.value) * 100)}%`;
+        const fill = (Number(range.value) - Number(range.min)) / (Number(range.max) - Number(range.min));
+        range.style.setProperty('--fill', `${fill * 100}%`);
+        range.nextElementSibling.textContent = percentage;
+        range.setAttribute('aria-valuetext', percentage);
+      }
+      requestSceneDraw();
+    }
+    themePicks.addEventListener('click', event => {
+      const key = event.target.closest('button')?.dataset.theme;
+      if (!Object.hasOwn(themes, key)) return;
+      settings.theme = key;
+      updateLight();
+      saveStudio();
+    });
+    for (const range of sliders) range.addEventListener('input', () => {
+      settings[range.dataset.setting] = Number(range.value);
+      updateLight();
+      queueSave();
+    });
+    byId('light-reset').addEventListener('click', () => {
+      Object.assign(settings, defaults);
+      updateLight();
+      saveStudio();
+    });
+    function requestSceneDraw() {
+      rotationPending = true;
+      queueFrame();
+    }
+
+    function makeGiftArt([light, dark, ribbon]) {
+      return sprite(180, 170, c => {
+        const box = c.createLinearGradient(32, 63, 146, 151);
+        box.addColorStop(0, light); box.addColorStop(1, dark);
+        c.fillStyle = '#100a1880'; c.beginPath(); c.ellipse(90, 149, 57, 8, 0, 0, TAU); c.fill();
+        c.fillStyle = box; c.beginPath(); c.roundRect(35, 65, 110, 80, 7); c.fill();
+        c.strokeStyle = '#ffecbc69'; c.lineWidth = 1.6; c.stroke();
+        c.fillStyle = '#0003'; c.fillRect(36, 79, 108, 8);
+        c.fillStyle = ribbon; c.fillRect(83, 78, 14, 66); c.fillRect(36, 105, 108, 8);
+        c.fillStyle = '#fff6db5e'; c.fillRect(85, 78, 3, 65);
+        c.fillStyle = box; c.beginPath(); c.roundRect(28, 56, 124, 24, 6); c.fill(); c.stroke();
+        c.fillStyle = ribbon; c.fillRect(82, 57, 16, 23);
+        c.strokeStyle = '#fff0c3'; c.lineWidth = 3.7;
+        c.beginPath(); c.moveTo(90, 57); c.bezierCurveTo(80, 19, 39, 18, 55, 42);
+        c.bezierCurveTo(63, 52, 81, 57, 90, 57); c.bezierCurveTo(96, 21, 139, 16, 125, 39);
+        c.bezierCurveTo(119, 49, 103, 58, 90, 57); c.stroke();
+        c.strokeStyle = ribbon; c.lineWidth = 2.8;
+        c.beginPath(); c.moveTo(90, 55); c.quadraticCurveTo(73, 61, 69, 88);
+        c.moveTo(90, 55); c.quadraticCurveTo(111, 60, 115, 86); c.stroke();
+        c.fillStyle = '#fff3d7'; c.beginPath(); c.arc(90, 56, 5, 0, TAU); c.fill();
+      });
+    }
+    const gifts = [
+      { title: '金铃礼盒', message: '愿忙碌的日子里，总有片刻留给自己。', ink: ['#d18591', '#80374f', '#f8d6a4'], y: 360, angle: .1, radius: 160 },
+      { title: '星光礼盒', message: '愿你惦念的人平安，也有人惦念着你。', ink: ['#91cbe0', '#327496', '#f6dfad'], y: 320, angle: 2.35, radius: 143 },
+      { title: '松雪礼盒', message: '愿明年的今天，你会喜欢现在的生活。', ink: ['#99ceb3', '#3b796c', '#f6dda1'], y: 377, angle: 4.25, radius: 166 }
+    ].map(gift => ({ ...gift, x: Math.cos(gift.angle) * gift.radius, z: Math.sin(gift.angle) * gift.radius,
+      art: makeGiftArt(gift.ink) }));
+    // 相框从树冠往下错落铺开。半径略收，边缘留给丝带和原有挂饰。
+    const photoSlots = [[107, .85], [146, 3.35], [189, 1.65], [233, 4.24], [275, .28], [307, 5.18]].map(([y, a]) => {
+      const radius = y * .40;
+      return { y, x: Math.cos(a) * radius, z: Math.sin(a) * radius };
+    });
+    const decorationHits = [];
+    function drawStudioDecorations(ca, sa, front, opacity) {
+      if (opacity <= 0) return;
+      for (const [index, gift] of gifts.entries()) {
+        const p = project(gift, ca, sa);
+        if ((p.z >= 0) !== front) continue;
+        const size = 43 * p.perspective;
+        const depth = smoothstep(-102, 74, p.z);
+        ctx.globalAlpha = opacity * (.35 + .61 * depth);
+        ctx.drawImage(gift.art, p.x - size / 2, p.y - size / 2, size, size * 170 / 180);
+        if (opacity > .4 && depth > .24) decorationHits.push({ gift: index, x: p.x, y: p.y, w: size * .36, h: size * .35 });
+      }
+      for (let index = 0; index < photos.length; index++) {
+        const photo = photos[index];
+        if (!photo.hung) continue;
+        const p = project(photoSlots[index], ca, sa);
+        if ((p.z >= 0) !== front) continue;
+        const depth = smoothstep(-82, 66, p.z);
+        const w = (24 + 4 * depth) * p.perspective;
+        const h = w * 152 / 96;
+        const lean = (index % 2 === 0 ? -.075 : .075) + Math.sin(time * 1.6 + index) * .027;
+        ctx.save();
+        ctx.globalAlpha = opacity * (.36 + .64 * depth);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(lean);
+        ctx.drawImage(photo.art, -w / 2, -h * .03, w, h);
+        ctx.restore();
+        if (opacity > .4 && depth > .24) decorationHits.push({ photo, x: p.x - h * .61 * Math.sin(lean),
+          y: p.y + h * .61, w: w * .45, h: h * .33 });
+      }
+      ctx.globalAlpha = 1;
+    }
+    function findDecoration(clientX, clientY) {
+      if (card.classList.contains('clean')) return;
+      const x = (clientX - center) / unit;
+      const y = (clientY - starY) / unit;
+      for (let i = decorationHits.length - 1; i >= 0; i--) {
+        const hit = decorationHits[i];
+        if (Math.abs(x - hit.x) <= Math.max(hit.w, 16 / unit) && Math.abs(y - hit.y) <= Math.max(hit.h, 16 / unit)) return hit;
+      }
+    }
+
+    let giftIndex = 0;
+    let wishStart = null;
+    const wish = byId('wish');
+    const giftHero = byId('gift-hero');
+    const giftPreview = byId('gift-preview');
+    const giftContext = giftPreview.getContext('2d');
+    function selectGift(index, point) {
+      giftIndex = index;
+      wishStart = point;
+      const gift = gifts[index];
+      byId('gift-message').textContent = gift.message;
+      giftHero.style.setProperty('--gift-halo', gift.ink[0] + '50');
+      giftContext.clearRect(0, 0, giftPreview.width, giftPreview.height);
+      giftContext.drawImage(gift.art, 0, 0);
+      if (studio.open && studio.dataset.active === 'gift') studioTitle.textContent = gifts[index].title;
+    }
+    let panelTrigger = null;
+    function openStudio(panel, trigger) {
+      if (studio.open) return;
+      panelTrigger?.setAttribute('aria-expanded', 'false');
+      panelTrigger = trigger;
+      studio.dataset.active = panel;
+      studio.classList.remove('letter-sealed');
+      byId('panel-icon').className = 'studio-icon ' + ({ photos: 'photo', letter: 'mail', gift: 'gift', light: 'light' })[panel];
+      studioTitle.textContent = panel === 'gift' ? gifts[giftIndex].title : panelTitles[panel];
+      for (const section of panels) section.hidden = section.dataset.panel !== panel;
+      if (panel === 'letter') { setSeal(false); refreshLetterImages(); }
+      if (panel === 'light') prepareThemeSwatches();
+      if (panel === 'gift') wish.value = '';
+      studio.showModal();
+      if (panel === 'photos') refreshPhotos(false);
+      studioBody.scrollTop = 0;
+      panelTrigger?.setAttribute('aria-expanded', 'true');
+      studioTitle.focus({ preventScroll: true });
+      syncPlayback();
+    }
+    studioTools.addEventListener('click', event => {
+      const trigger = event.target.closest('button[data-open]');
+      if (!trigger) return;
+      if (trigger.dataset.open === 'gift') selectGift(giftIndex, null);
+      openStudio(trigger.dataset.open, trigger);
+    });
+    byId('studio-close').addEventListener('click', () => studio.close());
+    studio.addEventListener('click', event => {
+      if (event.target !== studio) return;
+      const rect = studio.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) studio.close();
+    });
+    studio.addEventListener('close', () => {
+      if (studio.open) return;
+      panelTrigger?.setAttribute('aria-expanded', 'false');
+      panelTrigger?.focus({ preventScroll: true });
+      panelTrigger = null;
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; saveStudio(); }
+      syncPlayback();
+    });
+    window.addEventListener('pagehide', () => {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; saveStudio(); }
+    });
+    function setClean(clean) {
+      card.classList.toggle('clean', clean);
+      studioTools.hidden = clean;
+      byId('exit-clean').hidden = !clean;
+      byId(clean ? 'exit-clean' : 'clean').focus({ preventScroll: true });
+    }
+    byId('clean').addEventListener('click', () => setClean(true));
+    byId('exit-clean').addEventListener('click', () => setClean(false));
+    byId('gift-next').addEventListener('click', () => selectGift((giftIndex + 1) % gifts.length, null));
+
+    const effectRandom = seeded(3721);
+    const bursts = [];
+    const lanterns = [];
+    const emberColors = ['#f8e0ad', '#91efda', '#f4a6cb', '#a7bdff'];
+    const lanternArt = sprite(52, 65, c => {
+      const light = c.createRadialGradient(26, 40, 2, 26, 35, 23);
+      light.addColorStop(0, '#fff9cc'); light.addColorStop(.53, '#ffd390'); light.addColorStop(1, '#cf674f');
+      c.fillStyle = light; c.beginPath(); c.moveTo(13, 22);
+      c.quadraticCurveTo(26, 11, 39, 22); c.quadraticCurveTo(45, 39, 35, 51);
+      c.lineTo(17, 51); c.quadraticCurveTo(7, 39, 13, 22); c.fill();
+      c.strokeStyle = '#ffefc4b0'; c.beginPath(); c.ellipse(26, 51, 9, 2.4, 0, 0, TAU); c.stroke();
+    });
+    let toastTimer = 0;
+    function tellScene(text) {
+      const toast = byId('scene-toast');
+      toast.textContent = text;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.textContent = ''; }, 4200);
+    }
+    function runEffects() {
+      if (reducedMotion.matches) return false;
+      paused = false;
+      syncPlayback();
+      return true;
+    }
+    byId('wish-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const words = wish.value.trim() || '愿这个冬天有好事发生';
+      const x = wishStart ? (center + wishStart.x * unit) / width : .52;
+      const y = wishStart ? (starY + wishStart.y * unit) / height : baseY / height;
+      studio.close();
+      if (runEffects()) {
+        lanterns.push({ x, y, start: time, sway: effectRandom() * TAU });
+        if (lanterns.length > 4) lanterns.shift();
+      }
+      tellScene(words);
+    });
+    function addFirework(x, y, color, delay) {
+      const dots = Array.from({ length: 65 }, () => {
+        const a = effectRandom() * TAU;
+        const radius = 12 + 74 * Math.sqrt(effectRandom());
+        return { x: Math.cos(a) * radius, y: Math.sin(a) * radius, size: 1.1 + effectRandom() * 1.6 };
+      });
+      bursts.push({ x, y, start: time + delay, color, dots });
+      if (bursts.length > 6) bursts.shift();
+    }
+    byId('fireworks').addEventListener('click', () => {
+      studio.close();
+      if (!runEffects()) { tellScene('圣诞快乐 ✦'); return; }
+      addFirework(.24, .25, 1, .06);
+      addFirework(.77, .23, 2, .32);
+      addFirework(.35, .17, 0, .72);
+    });
+    function drawFestiveEffects() {
+      const scale = clamp(Math.min(width, height) / 550, .53, 1.28);
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const firework = bursts[i];
+        const age = time - firework.start;
+        if (age < 0) continue;
+        if (age >= 1.8) { bursts.splice(i, 1); continue; }
+        const x = width * firework.x, y = height * firework.y;
+        const spread = scale * (1 - Math.exp(-age * 3));
+        const fall = age * age * 17 * scale;
+        const fade = (1 - age / 1.8) ** 1.45;
+        ctx.fillStyle = emberColors[firework.color];
+        ctx.globalAlpha = fade;
+        for (const dot of firework.dots) {
+          const px = x + dot.x * spread, py = y + dot.y * spread + fall;
+          ctx.fillRect(px, py, dot.size * scale, dot.size * scale);
+        }
+        glowAt(x, y + fall, 40 * scale, .52 * fade);
+      }
+      for (let i = lanterns.length - 1; i >= 0; i--) {
+        const lantern = lanterns[i];
+        const age = time - lantern.start;
+        if (age >= 4) { lanterns.splice(i, 1); continue; }
+        const x = clamp(lantern.x * width + Math.sin(age * 2 + lantern.sway) * age * 7, 20, width - 20);
+        const y = height * (lantern.y - ((age / 4) ** .85) * .59);
+        const size = (1 - age * .13) * clamp(scale, .72, 1.1);
+        const opacity = 1 - smoothstep(2.85, 4, age);
+        glowAt(x, y, 37 * size, opacity * .78);
+        ctx.globalAlpha = opacity;
+        ctx.drawImage(lanternArt, x - 26 * size, y - 33 * size, 52 * size, 65 * size);
+      }
+      ctx.globalAlpha = 1;
+    }
+    byId('replay').addEventListener('click', () => {
+      studio.close();
+      openingTime = 0;
+      time = 0;
+      angle = .14;
+      targetAngle = angle;
+      last = 0;
+      sparks.length = bursts.length = lanterns.length = 0;
+      paused = false;
+      syncPlayback();
+    });
+
+    function draw() {
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width + 1, height + 1);
+      ctx.save();
+      ctx.translate(center, starY);
+      ctx.scale(unit, unit);
+      const travel = clamp((openingTime - traceStart) / (traceEnd - traceStart), 0, 1);
+      const progress = mix(travel, smoothstep(0, 1, travel), .20);
+      const crown = smoothstep(traceEnd, crownEnd, openingTime);
+      decorationHits.length = 0;
+      const ca = Math.cos(angle), sa = Math.sin(angle);
+      const ribbonAngle = angle + ribbonPhaseOffset + time * .15;
+      traceRibbon(ribbonAngle, progress);
+      if (openingTime > .55) drawRings(time, progress, openingTime);
+      if (progress > 0) {
+        const revealY = mix(435, 44, progress) - 80 * crown;
+        const decorationTime = openingTime - 8.15;
+        const appearance = smoothstep(.1, .75, decorationTime);
+        const spectrum = settings.theme === 'prism' ? prismInk(time) : null;
+        ctx.globalAlpha = Math.min(1, smoothstep(0, .36, progress) * settings.glow);
+        ctx.drawImage(treeGlow, -199, 299);
+        drawRibbon(false, time, spectrum);
+        drawOrnaments(ca, sa, time, false, decorationTime);
+        drawStudioDecorations(ca, sa, false, appearance);
+        drawFrost(ca, sa, time, revealY);
+        drawRibbon(true, time, spectrum);
+        drawOrnaments(ca, sa, time, true, decorationTime);
+        drawStudioDecorations(ca, sa, true, appearance);
+        drawRibbonWake(smoothstep(0, .045, progress) * (1 - crown));
+      }
+      if (openingTime < traceStart) {
+        const approach = smoothstep(.57, traceStart, openingTime);
+        const x = mix(-35 + 32 * Math.sin(openingTime * 2.1), ribbonHead.x, approach);
+        const y = mix(296 - 14 * Math.sin(openingTime * 2.8), ribbonHead.y, approach);
+        drawStar(time, x, y, mix(1.08, .60, approach), 0);
+      } else {
+        const flash = .25 * smoothstep(7.72, crownEnd, openingTime) * (1 - smoothstep(crownEnd, 8.48, openingTime));
+        drawStar(time, ribbonHead.x * (1 - crown), ribbonHead.y * (1 - crown), mix(.60, 1, crown), flash);
+      }
+      const caption = smoothstep(8.52, openingEnd, openingTime);
+      if (caption !== greetingOpacity) {
+        greetingOpacity = caption;
+        greeting.style.opacity = caption;
+      }
+      ctx.restore();
+      drawSnow(time);
+      drawSparks(time);
+      if (bursts.length || lanterns.length) drawFestiveEffects();
+    }
+    function fitGreeting() {
+      // 实测当前设备字体的宽度，包含斜体变换增加的空间。
+      const textWidth = greeting.offsetWidth + Math.tan(Math.PI / 18) * greeting.offsetHeight;
+      if (!textWidth || !greetingSpace) return;
+      const scale = Math.min(1, greetingSpace / textWidth);
+      greeting.style.setProperty('--greeting-scale', scale);
+    }
+    function fit() {
+      resizePending = false;
+      // 微信等内嵌浏览器的可视高度可能因顶部和底部工具栏变化。
+      if (viewport && viewport.height > 0 && Math.abs(viewport.scale - 1) < .02) {
+        card.style.setProperty('--visible-height', `${Math.floor(viewport.height)}px`);
+      } else {
+        card.style.removeProperty('--visible-height');
+      }
+      width = card.clientWidth;
+      height = card.clientHeight;
+      if (!width || !height) return;
+      const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(card);
+      const left = parseFloat(paddingLeft);
+      const top = parseFloat(paddingTop);
+      const usableWidth = Math.max(1, width - left - parseFloat(paddingRight));
+      const usableHeight = Math.max(1, height - top - parseFloat(paddingBottom));
+      const portrait = usableWidth / usableHeight < 1.15;
+      const mobilePortrait = portrait && usableWidth <= 600;
+      const compactControls = mobilePortrait || (usableHeight <= 420 && usableWidth <= 900);
+      card.classList.toggle('compact-controls', compactControls);
+      const stageHeight = Math.max(1, usableHeight - (compactControls ? 68 : 0));
+      const gutter = mobilePortrait ? clamp(usableWidth * .055, 16, 28) : 18;
+      const stageWidth = Math.max(1, usableWidth - 2 * gutter);
+      center = left + usableWidth / 2;
+      greetingSpace = stageWidth;
+      unit = Math.min(stageWidth / (portrait ? 435 : 630), stageHeight / (mobilePortrait ? 572 : 650));
+      starY = mobilePortrait
+        ? top + (stageHeight - 536 * unit) * .48 + 43 * unit
+        : top + stageHeight * .442 - 198 * unit;
+      baseY = starY + 412 * unit;
+      ringStretch = mobilePortrait ? Math.min(1, usableWidth / (700 * unit)) : 1;
+      ratio = Math.min(devicePixelRatio || 1, 1.85, Math.sqrt(3_500_000 / (width * height)));
+      for (const layer of [backdrop, scene]) {
+        layer.width = Math.round(width * ratio);
+        layer.height = Math.round(height * ratio);
+      }
+      landscape.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const auroraHeight = Math.max(height * (portrait ? .35 : .40), starY + 60 * unit);
+      aurora.style.top = `${portrait ? Math.max(-18, starY - auroraHeight * .65) : -height * .04}px`;
+      aurora.style.height = `${auroraHeight}px`;
+      card.style.setProperty('--tree-center', `${center}px`);
+      card.style.setProperty('--greeting-y', `${baseY + (mobilePortrait ? 74 : 55) * unit}px`);
+      card.style.setProperty('--greeting-size', `${(mobilePortrait ? 53 : 62) * unit}px`);
+      fitGreeting();
+      paintLandscape();
+    }
+    function queueFrame() {
+      if (frameId === null && !document.hidden) frameId = requestAnimationFrame(onFrame);
+    }
+    function onFrame(now) {
+      frameId = null;
+      if (document.hidden) return;
+      const needsDraw = resizePending || rotationPending;
+      if (resizePending) fit();
+      rotationPending = false;
+      if (paused || studio.open) {
+        if (needsDraw) {
+          angle = targetAngle;
+          draw();
+        }
+        return;
+      }
+      const elapsed = last ? now - last : 1000 / 60;
+      const dt = Math.min(elapsed / 1000, .05);
+      last = now;
+      time += dt;
+      openingTime = Math.min(openingEnd, openingTime + dt);
+      const spin = drag ? 0 : dt * .33 * (openingTime < openingEnd ? 1 : settings.tempo);
+      targetAngle += spin;
+      angle += spin;
+      // 只在刷新时更新角度，平滑处理触摸事件的时间间隔。
+      angle += (targetAngle - angle) * -Math.expm1(-dt * 30);
+      if (particleStep === 1) {
+        slowFrames = elapsed > 26 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+        if (slowFrames > 34) particleStep = 2;
+      }
+      draw();
+      queueFrame();
+    }
+    function syncPlayback() {
+      const suspended = paused || studio.open || document.hidden;
+      card.classList.toggle('paused', suspended);
+      const label = paused ? '播放动画' : '暂停动画';
+      play.setAttribute('aria-label', label);
+      play.title = label;
+      if (suspended) {
+        if (frameId !== null) cancelAnimationFrame(frameId);
+        frameId = null;
+        last = 0;
+      }
+      if (!suspended || resizePending || rotationPending) queueFrame();
+    }
+
+    scene.addEventListener('pointerdown', event => {
+      if (drag || event.button !== 0) return;
+      drag = { id: event.pointerId, start: event.clientX, y: event.clientY, angle, moved: false };
+      scene.setPointerCapture(event.pointerId);
+    });
+    scene.addEventListener('pointermove', event => {
+      if (!drag) {
+        if (event.pointerType === 'mouse') scene.classList.toggle('has-decoration', Boolean(findDecoration(event.clientX, event.clientY)));
+        return;
+      }
+      if (drag.id !== event.pointerId) return;
+      const delta = event.clientX - drag.start;
+      if (Math.hypot(delta, event.clientY - drag.y) > 6) drag.moved = true;
+      if (!drag.moved) return;
+      scene.classList.add('dragging');
+      targetAngle = drag.angle + delta / (167 * Math.max(.7, unit));
+      rotationPending = true;
+      queueFrame();
+    });
+    scene.addEventListener('pointerleave', () => scene.classList.remove('has-decoration'));
+    function release(event) {
+      if (drag?.id !== event.pointerId) return;
+      const tapped = event.type === 'pointerup' && !drag.moved;
+      drag = null;
+      scene.classList.remove('dragging');
+      if (!tapped) return;
+      const hit = findDecoration(event.clientX, event.clientY);
+      if (hit?.photo) { selectPhoto(hit.photo); openStudio('photos'); }
+      else if (hit) { selectGift(hit.gift, hit); openStudio('gift'); }
+      else if (!paused) addSparks(event.clientX, event.clientY);
+    }
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) scene.addEventListener(type, release);
+    play.addEventListener('click', () => { paused = !paused; syncPlayback(); });
+    reducedMotion.addEventListener('change', ({ matches }) => {
+      paused = matches;
+      if (matches) {
+        openingTime = openingEnd;
+        rotationPending = true;
+      }
+      syncPlayback();
+    });
+    // 原创音乐盒旋律。首次点击时合成 PCM，作为循环音轨交给浏览器解码播放。
+    function makeSoundtrack() {
+      const sampleRate = 24000;
+      const beat = 60 / 96;
+      const beatsPerBar = 4;
+      const score = [
+        { chord: [55, 62, 67, 71], melody: [[0, 79], [1, 83], [2.5, 86], [3.5, 83]] },
+        { chord: [54, 62, 66, 69], melody: [[0, 81], [1.5, 78], [2.5, 74]] },
+        { chord: [52, 59, 64, 67], melody: [[0, 76], [1, 79], [2, 83], [3.5, 81]] },
+        { chord: [48, 55, 60, 64], melody: [[0, 79], [1.5, 76], [2.5, 72]] },
+        { chord: [57, 64, 67, 72], melody: [[0, 81], [1, 84], [2, 88], [3.5, 84]] },
+        { chord: [50, 57, 60, 66], melody: [[0, 86], [1, 81], [2.5, 78]] },
+        { chord: [55, 62, 67, 71], melody: [[0, 79], [1.5, 74], [2.5, 71], [3.5, 74]] },
+        { chord: [55, 62, 67, 71], melody: [[0, 79], [1.5, 83], [2.5, 79]] }
+      ];
+      const samples = Math.round(score.length * beatsPerBar * beat * sampleRate);
+      const dry = new Float32Array(samples);
+      const tones = new Map();
+      const toneLength = Math.round(1.58 * sampleRate);
+      // 相同音色共用包络，避免为每个音高重复计算起音和衰减。
+      const body = new Float32Array(toneLength);
+      const partial = new Float32Array(toneLength);
+      const chime = new Float32Array(toneLength);
+      for (let i = 0; i < toneLength; i++) {
+        const t = i / sampleRate;
+        const envelope = (1 - Math.exp(-t * 560)) * Math.min(1, (1.58 - t) * 12);
+        body[i] = envelope * Math.exp(-t * 4.35);
+        partial[i] = envelope * .29 * Math.exp(-t * 8.7);
+        chime[i] = envelope * .16 * Math.exp(-t * 15.5);
+      }
+      function addNote(startBeat, midi, gain) {
+        if (!tones.has(midi)) {
+          const tone = new Float32Array(toneLength);
+          const pitch = 440 * 2 ** ((midi - 69) / 12);
+          const radiansPerSample = TAU * pitch / sampleRate;
+          for (let i = 0; i < tone.length; i++) {
+            const phase = i * radiansPerSample;
+            tone[i] = Math.sin(phase) * body[i] + Math.sin(2.004 * phase) * partial[i]
+              + Math.sin(3.998 * phase) * chime[i];
+          }
+          tones.set(midi, tone);
+        }
+        const tone = tones.get(midi);
+        const offset = Math.round(startBeat * beat * sampleRate);
+        for (let i = 0; i < tone.length; i++) dry[(offset + i) % samples] += gain * tone[i];
+      }
+      score.forEach(({ chord, melody }, bar) => {
+        const start = bar * beatsPerBar;
+        addNote(start, chord[0], .087);
+        addNote(start + .52, chord[1], .051);
+        addNote(start + 1.52, chord[2], .057);
+        addNote(start + 2.02, chord[1], .040);
+        addNote(start + 3.02, chord[3], .058);
+        melody.forEach(([when, pitch], i) => addNote(start + when, pitch, i === 0 ? .20 : .172));
+      });
+
+      // WAV 文件头与单声道 16 位采样。回声跨越循环接缝。
+      const wav = new DataView(new ArrayBuffer(44 + samples * 2));
+      function tag(offset, name) {
+        for (let i = 0; i < name.length; i++) wav.setUint8(offset + i, name.charCodeAt(i));
+      }
+      tag(0, 'RIFF'); wav.setUint32(4, 36 + samples * 2, true);
+      tag(8, 'WAVE'); tag(12, 'fmt '); wav.setUint32(16, 16, true);
+      wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+      wav.setUint32(24, sampleRate, true); wav.setUint32(28, sampleRate * 2, true);
+      wav.setUint16(32, 2, true); wav.setUint16(34, 16, true);
+      tag(36, 'data'); wav.setUint32(40, samples * 2, true);
+      const echo1 = Math.round(.168 * sampleRate);
+      const echo2 = Math.round(.292 * sampleRate);
+      const echo3 = Math.round(.431 * sampleRate);
+      for (let i = 0; i < samples; i++) {
+        const sample = dry[i] + .22 * dry[(i + samples - echo1) % samples]
+          + .13 * dry[(i + samples - echo2) % samples] + .065 * dry[(i + samples - echo3) % samples];
+        wav.setInt16(44 + i * 2, Math.round(clamp(sample * 1.35, -1, 1) * 32767), true);
+      }
+      return new Blob([wav.buffer], { type: 'audio/wav' });
+    }
+
+    function syncMusicButton() {
+      music.classList.toggle('playing', !soundtrack.paused);
+      musicLabel.textContent = soundtrack.paused ? '播放音乐' : '暂停音乐';
+    }
+    music.addEventListener('click', async () => {
+      musicStatus.textContent = '';
+      if (!soundtrack.paused) {
+        soundtrack.pause();
+        return;
+      }
+      try {
+        if (!soundtrack.hasAttribute('src')) soundtrack.src = URL.createObjectURL(makeSoundtrack());
+        // play() 直接在点击事件内调用，保留手机浏览器要求的用户手势。
+        await soundtrack.play();
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+        syncMusicButton();
+        musicLabel.textContent = '重试播放';
+        musicStatus.textContent = '音乐未能播放，请点击重试播放。';
+      }
+    });
+    soundtrack.addEventListener('playing', syncMusicButton);
+    soundtrack.addEventListener('pause', syncMusicButton);
+    document.addEventListener('visibilitychange', () => {
+      syncPlayback();
+      if (document.hidden) soundtrack.pause();
+    });
+    fullscreen.hidden = !document.fullscreenEnabled || !card.requestFullscreen;
+    fullscreen.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await card.requestFullscreen();
+      } catch {
+        fullscreen.hidden = true;
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      const full = document.fullscreenElement === card;
+      fullscreen.setAttribute('aria-pressed', String(full));
+      fullscreen.setAttribute('aria-label', full ? '退出全屏' : '全屏');
+      fullscreen.title = full ? '退出全屏' : '全屏';
+    });
+    function requestFit() {
+      resizePending = true;
+      queueFrame();
+    }
+    window.addEventListener('resize', requestFit);
+    viewport?.addEventListener('resize', requestFit);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fitGreeting).observe(greeting);
+    selectGift(0, null);
+    updateLight();
+    fit();
+    draw();
+    syncPlayback();
+    restorePhotos();
+  })();
+  </script>
+</body>
+</html>
